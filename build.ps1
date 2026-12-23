@@ -7,18 +7,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$version = '1.3.0'
-$project = Join-Path $root 'src\ShandowTimer\ShandowTimer.csproj'
-$unitProject = Join-Path $root 'tests\ShandowTimer.Tests\ShandowTimer.Tests.csproj'
-$smokeProject = Join-Path $root 'tests\ShandowTimer.UiSmoke\ShandowTimer.UiSmoke.csproj'
+$version = '1.3.1'
+$project = Join-Path $root 'src\ShadowTimer\ShadowTimer.csproj'
+$unitProject = Join-Path $root 'tests\ShadowTimer.Tests\ShadowTimer.Tests.csproj'
+$smokeProject = Join-Path $root 'tests\ShadowTimer.UiSmoke\ShadowTimer.UiSmoke.csproj'
 $smokeArtifacts = Join-Path $root 'artifacts\ui-smoke'
 $releaseRoot = Join-Path $root 'release'
-$appDir = Join-Path $releaseRoot 'ShandowTimer'
-$zipPath = Join-Path $releaseRoot "ShandowTimer-v$version-win-x64.zip"
+$appDir = Join-Path $releaseRoot 'ShadowTimer'
+$zipPath = Join-Path $releaseRoot "ShadowTimer-v$version-win-x64.zip"
 
 Push-Location $root
 try {
-    Write-Host '== Build ShandowTimer (Release, net472) ==' -ForegroundColor Cyan
+    Write-Host '== Build ShadowTimer (Release, net472) ==' -ForegroundColor Cyan
     & dotnet build $project -c Release --nologo -v:minimal
     if ($LASTEXITCODE -ne 0) { throw 'Application build failed.' }
 
@@ -26,14 +26,14 @@ try {
         Write-Host '== Build and run core tests ==' -ForegroundColor Cyan
         & dotnet build $unitProject -c Release --nologo -v:minimal
         if ($LASTEXITCODE -ne 0) { throw 'Core test build failed.' }
-        & (Join-Path $root 'tests\ShandowTimer.Tests\bin\Release\net472\ShandowTimer.Tests.exe')
+        & (Join-Path $root 'tests\ShadowTimer.Tests\bin\Release\net472\ShadowTimer.Tests.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Core tests failed.' }
 
         Write-Host '== Build and run UI/controller smoke tests ==' -ForegroundColor Cyan
         & dotnet build $smokeProject -c Release --nologo -v:minimal
         if ($LASTEXITCODE -ne 0) { throw 'UI smoke test build failed.' }
         New-Item -ItemType Directory -Path $smokeArtifacts -Force | Out-Null
-        & (Join-Path $root 'tests\ShandowTimer.UiSmoke\bin\Release\net472\ShandowTimer.UiSmoke.exe') $smokeArtifacts
+        & (Join-Path $root 'tests\ShadowTimer.UiSmoke\bin\Release\net472\ShadowTimer.UiSmoke.exe') $smokeArtifacts
         if ($LASTEXITCODE -ne 0) { throw 'UI/controller smoke tests failed.' }
     }
 
@@ -47,13 +47,13 @@ try {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
     New-Item -ItemType Directory -Path $appDir -Force | Out-Null
-    Copy-Item (Join-Path $root 'src\ShandowTimer\bin\Release\net472\ShandowTimer.exe') $appDir
-    Copy-Item (Join-Path $root 'src\ShandowTimer\bin\Release\net472\ShandowTimer.exe.config') $appDir
+    Copy-Item (Join-Path $root 'src\ShadowTimer\bin\Release\net472\ShadowTimer.exe') $appDir
+    Copy-Item (Join-Path $root 'src\ShadowTimer\bin\Release\net472\ShadowTimer.exe.config') $appDir
     Copy-Item (Join-Path $root 'packaging\使用说明.txt') (Join-Path $appDir '使用说明.txt')
 
-    $publishedExe = Join-Path $appDir 'ShandowTimer.exe'
+    $publishedExe = Join-Path $appDir 'ShadowTimer.exe'
     if (-not $SkipSigning) {
-        Write-Host '== Sign ShandowTimer.exe (Authenticode, SHA-256, RFC 3161 timestamp) ==' -ForegroundColor Cyan
+        Write-Host '== Sign ShadowTimer.exe (Authenticode, SHA-256, RFC 3161 timestamp) ==' -ForegroundColor Cyan
         $signingCert = Get-ChildItem "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
         if (-not $signingCert -or -not $signingCert.HasPrivateKey) {
             throw "找不到带私钥的代码签名证书 $CertificateThumbprint。请安装证书，或显式使用 -SkipSigning 生成未签名构建。"
@@ -85,10 +85,10 @@ try {
         Remove-Item -LiteralPath $resolvedZip -Force
     }
     $stageDir = Join-Path $releaseRoot ('.zip-stage-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path (Join-Path $stageDir 'ShandowTimer') -Force | Out-Null
-    Copy-Item (Join-Path $appDir '*') (Join-Path $stageDir 'ShandowTimer')
+    New-Item -ItemType Directory -Path (Join-Path $stageDir 'ShadowTimer') -Force | Out-Null
+    Copy-Item (Join-Path $appDir '*') (Join-Path $stageDir 'ShadowTimer')
     try {
-        Compress-Archive -Path (Join-Path $stageDir 'ShandowTimer') -DestinationPath $zipPath -CompressionLevel Optimal
+        Compress-Archive -Path (Join-Path $stageDir 'ShadowTimer') -DestinationPath $zipPath -CompressionLevel Optimal
     }
     finally {
         if (Test-Path -LiteralPath $stageDir) {
@@ -96,7 +96,7 @@ try {
         }
     }
 
-    $exe = Get-Item (Join-Path $appDir 'ShandowTimer.exe')
+    $exe = Get-Item (Join-Path $appDir 'ShadowTimer.exe')
     $zip = Get-Item $zipPath
     Write-Host ''
     Write-Host 'Release ready:' -ForegroundColor Green
