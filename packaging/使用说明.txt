@@ -1,5 +1,5 @@
-桌面计时器 1.1.0（Windows 原生版）
-====================================
+ShandowTimer（影子计时器） 1.2.0
+================================
 
 运行要求
 --------
@@ -9,7 +9,7 @@ Windows 10 / 11（64 位）。程序使用系统自带的 .NET Framework 4.7.2 �
 
 第一次使用
 ----------
-1. 解压整个压缩包，双击 TimeClock.exe。
+1. 解压整个压缩包，双击 ShandowTimer.exe。
 2. 第一次启动会自动打开设置窗口。按需要选择时长、颜色和快捷键，点击“保存并应用”。
 3. 计时器会一直驻留系统托盘。关闭设置窗口不会退出程序；要退出请右键托盘图标选“退出”。
 
@@ -59,15 +59,23 @@ F4  给当前倒计时延长 1 分钟（不改变重设时长）
 
 配置文件
 --------
-默认保存在：%APPDATA%\TimeClock\settings.json
+默认保存在：%APPDATA%\ShandowTimer\settings.json
 同一文件夹下还会有：
   settings.json.bak         上一次保存的备份
   settings.json.corrupt-*   配置文件损坏时自动保留的损坏文件
   error.log                 仅在程序遇到异常时生成
 
 高级用法：
-  TimeClock.exe --data-dir "D:\MyTimerData"   把配置存到指定文件夹
-  在 TimeClock.exe 旁边放一个空的 portable.flag 文件，配置会存到旁边的 data 文件夹（便携模式）
+  ShandowTimer.exe --data-dir "D:\MyTimerData"   把配置存到指定文件夹
+  在 ShandowTimer.exe 旁边放一个空的 portable.flag 文件，配置会存到旁边的 data 文件夹（便携模式）
+
+从旧版 TimeClock 升级
+---------------------
+· 首次启动新版时，如果 %APPDATA%\ShandowTimer\settings.json 不存在，而旧的
+  %APPDATA%\TimeClock\settings.json 存在，会自动把旧配置（以及 .bak 备份）复制到新目录。
+  新目录已有配置时不会覆盖；旧的 TimeClock 目录会原样保留，方便回退。
+· 开机启动项的新名称是 ShandowTimerDesktopTimer。启用自启动或切换该开关时，
+  会自动清理旧的 TimeClockDesktopTimer 值，避免升级后两个程序同时自启。
 
 快捷键冲突
 ----------
@@ -77,7 +85,7 @@ F4  给当前倒计时延长 1 分钟（不改变重设时长）
 
 完成提示
 --------
-倒计时到 00:00 会停住；v1.1 已关闭到点提示音，也不再弹出提示气泡。
+倒计时到 00:00 会停住；已关闭到点提示音，也不再弹出提示气泡。
 如果启用了结束提示，会用你设置的文字替代计时数字（显示时长结束后回到 00:00）；
 如果没有启用，则直接停在 00:00。点击托盘图标可以再次设置/重置。
 

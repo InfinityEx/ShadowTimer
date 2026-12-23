@@ -1,10 +1,17 @@
-# 桌面计时器 · TimeClock
+# ShandowTimer · 影子计时器
 
 一个面向演示、汇报和课堂的 **Windows 原生桌面倒计时器**。它常驻系统托盘，平时就是一个可拖动、始终置顶的倒计时牌；支持 5 / 10 分钟等快捷时长和自定义时长、背景与描边样式、背景独立透明、全局快捷键、投影扩展屏自动同步，以及可配置的倒计时结束提示信息。
 
 实现语言为 C# / WinForms，运行在 Windows 自带的 .NET Framework 4.7.2 上。**不是 Electron，不是网页，也没有 Node/浏览器运行时或联网依赖**，发布包约 65 KB。
 
 ![默认计时器](docs/screenshots/timer-default-native.png)
+
+## v1.2.0 更新：改名与仓库整理
+
+- 软件正式改名为 **ShandowTimer（影子计时器）**：可执行文件为 `ShandowTimer.exe`，窗口标题、托盘提示、设置窗口、程序集、命名空间、安装目录名和文档统一到新名称。
+- 旧版配置自动迁移：首次启动时若新目录不存在设置、旧目录 `%APPDATA%\TimeClock\settings.json` 存在，会自动复制到 `%APPDATA%\ShandowTimer\`；不覆盖新配置，不删除旧目录，方便回退。
+- 开机启动项改名为 `ShandowTimerDesktopTimer`；启用自启动或切换该开关时会清理旧的 `TimeClockDesktopTimer` 值，避免升级后两个程序同时自启。
+- 初始化 Git 仓库并建立开发基线提交。`release/`、`artifacts/`、`bin/`、`obj/`、`.ui-test/`、日志和编辑器文件都记录在 `.gitignore` 中，不会进入版本库；UI 冒烟测试原始截图输出到被忽略的 `artifacts/ui-smoke/`，仓库只保留 README 使用的精选截图。
 
 ## v1.1.0 更新
 
@@ -41,7 +48,7 @@
 
 ![浅色背景示例](docs/screenshots/timer-custom-composite.png)
 
-> 截图由仓库里的 UI 冒烟测试渲染；带“合成背景”的示例用于直观看到透明背景叠加在桌面壁纸/PPT 上的效果。实际程序使用逐像素分层窗口，透明处真正透出下面的窗口。
+> 截图由仓库里的 UI 冒烟测试渲染后精选保存在 `docs/screenshots/`；原始测试截图输出到被忽略的 `artifacts/ui-smoke/`。带“合成背景”的示例用于直观看到透明背景叠加在桌面壁纸/PPT 上的效果。实际程序使用逐像素分层窗口，透明处真正透出下面的窗口。
 
 ## 功能一览
 
@@ -74,8 +81,8 @@
 
 ## 直接使用
 
-1. 解压 `release/TimeClock-v1.1.0-win-x64.zip`（或直接使用 `release/TimeClock/` 文件夹）。
-2. 双击 `TimeClock.exe`。Windows 10 / 11 自带 .NET Framework 4.7.2 或更高版本，无需额外安装。
+1. 解压 `release/ShandowTimer-v1.2.0-win-x64.zip`（或直接使用 `release/ShandowTimer/` 文件夹）。
+2. 双击 `ShandowTimer.exe`。Windows 10 / 11 自带 .NET Framework 4.7.2 或更高版本，无需额外安装。
 3. 首次启动会自动打开设置窗口；选好时长、颜色、快捷键后点 **保存并应用**。
 4. 默认 **F1** 开始，再按暂停；**F2** 重置为设定时长；**F3** 显示/隐藏；**F4** 延长 1 分钟。
 5. 需要退出时，右键托盘图标 → **退出**。
@@ -119,7 +126,9 @@ F1–F4 是**系统级全局快捷键**：只要程序在运行，按下它们�
 
 ## 配置与高级用法
 
-默认数据目录：`%APPDATA%\TimeClock\`
+默认数据目录：`%APPDATA%\ShandowTimer\`
+
+从旧版 TimeClock 升级：首次启动会尝试把 `%APPDATA%\TimeClock\settings.json`（以及 `.bak`）复制到 `%APPDATA%\ShandowTimer\`；如果新目录已有配置则绝不覆盖，旧目录保持原样。旧版开机启动值 `TimeClockDesktopTimer` 会在启用自启动或切换该设置时被替换为 `ShandowTimerDesktopTimer`。
 
 - `settings.json`：当前设置
 - `settings.json.bak`：上次保存的备份
@@ -129,12 +138,12 @@ F1–F4 是**系统级全局快捷键**：只要程序在运行，按下它们�
 可选启动参数 / 模式：
 
 ```text
-TimeClock.exe --data-dir "D:\MyTimerData"     # 把配置写到指定目录
+ShandowTimer.exe --data-dir "D:\MyTimerData"     # 把配置写到指定目录
 ```
 
-把空的 `portable.flag` 放在 `TimeClock.exe` 同目录后，程序会把数据保存到同级 `data\` 文件夹（便携模式）。不同数据目录可以各开一个实例；同一数据目录只允许一个实例。
+把空的 `portable.flag` 放在 `ShandowTimer.exe` 同目录后，程序会把数据保存到同级 `data\` 文件夹（便携模式）。不同数据目录可以各开一个实例；同一数据目录只允许一个实例。
 
-v1.1 新增的 `settings.json` 字段：
+v1.1 新增的 `settings.json` 字段（v1.2 沿用同一配置格式）：
 
 | 字段 | 默认 | 含义 |
 | --- | --- | --- |
@@ -162,15 +171,15 @@ v1.1 新增的 `settings.json` 字段：
 
 产物：
 
-- `release\TimeClock\TimeClock.exe`
-- `release\TimeClock\TimeClock.exe.config`
-- `release\TimeClock\使用说明.txt`
-- `release\TimeClock-v1.1.0-win-x64.zip`
+- `release\ShandowTimer\ShandowTimer.exe`
+- `release\ShandowTimer\ShandowTimer.exe.config`
+- `release\ShandowTimer\使用说明.txt`
+- `release\ShandowTimer-v1.2.0-win-x64.zip`
 
 ### 自动测试
 
-1. **核心测试** `tests/TimeClock.Tests`：18 项，全部通过。覆盖时间格式、计时状态机、暂停恢复、到点、跨小时扩展、完成经过时间、显示拓扑分类、镜像位置与夹紧、快捷键规范化与冲突校验、配置读写/损坏回退/深拷贝、背景与结束提示默认值、结束提示测量/换行/最小卡片约束、逐像素 alpha 合成（背景 0% 纯文字、背景 40% + 整体 50%、仅文字 50%），以及本机 Windows 显示拓扑 API 实测（当前构建机为单屏，返回 `Single, sources=1, targets=1`）。
-2. **UI / 控制器冒烟测试** `tests/TimeClock.UiSmoke`：79 项，全部通过。它在同进程里创建真实窗口和控制器，覆盖：
+1. **核心测试** `tests/ShandowTimer.Tests`：19 项，全部通过。覆盖时间格式、计时状态机、暂停恢复、到点、跨小时扩展、完成经过时间、显示拓扑分类、镜像位置与夹紧、快捷键规范化与冲突校验、配置读写/损坏回退/深拷贝、旧版 TimeClock 配置迁移（只迁一次、不覆盖新配置）、背景与结束提示默认值、结束提示测量/换行/最小卡片约束、逐像素 alpha 合成（背景 0% 纯文字、背景 40% + 整体 50%、仅文字 50%），以及本机 Windows 显示拓扑 API 实测（当前构建机为单屏，返回 `Single, sources=1, targets=1`）。
+2. **UI / 控制器冒烟测试** `tests/ShandowTimer.UiSmoke`：79 项，全部通过。它在同进程里创建真实窗口和控制器，覆盖：
    - 真实设置窗口四个标签页渲染、150% 尺寸缩放、新设置项的保存与持久化；
    - `UpdateLayeredWindow` 原生分层窗口、非激活、副屏点击穿透、`WindowFromPoint` 实测透明像素点击穿透/文字像素可点击；
    - 无背景截图、合成背景预览、结束提示两行排版与独立颜色/描边；
@@ -179,28 +188,40 @@ v1.1 新增的 `settings.json` 字段：
    - **模拟双屏**：扩展→克隆、位置夹紧、拖动主计时器跨屏、切复制销毁克隆且主计时器原位保留、关闭投影后回迁、重新扩展、隐藏/显示、关闭/开启自动镜像等 19 项控制器场景；
    - 到点结束提示：计时模式显示设定时长后回到 `00:00`、始终显示模式在重启后仍显示、F1 重新开始/重置清除提示、关闭提示后显示 `00:00`；
    - 小时格式自动加宽并回到屏内。
-3. **实际发布 exe 冒烟**：从 zip 解压后，用独立数据目录启动打包后的 `TimeClock.exe`（预置背景不透明度 0%、3 秒时长、2 秒结束提示），确认单屏计时器窗口创建、通过 `WM_HOTKEY` 启动倒计时、到点后窗口进入“结束提示”、2 秒后回到 `00:00`、F1 可重新计时、新设置回写配置、无错误日志并正常退出。
+3. **实际发布 exe 冒烟**：从 zip 解压后，用独立数据目录启动打包后的 `ShandowTimer.exe`（预置背景不透明度 0%、3 秒时长、2 秒结束提示），确认单屏计时器窗口创建、通过 `WM_HOTKEY` 启动倒计时、到点后窗口进入“结束提示”、2 秒后回到 `00:00`、F1 可重新计时、新设置回写配置、无错误日志并正常退出。
 
 > 详细的手动测试清单见 [docs/手动测试清单.md](docs/手动测试清单.md)。本构建机只有一块显示屏，因此**真实投影仪上的模式切换**、真实鼠标点击托盘、物理键盘按键、注册表自启动写入和真实高 DPI 显示没有做过端到端人工确认——这些不是自动测试失败，而是当前环境无法覆盖，已单独列出让你逐项确认。
 
 ## 目录结构
 
 ```text
-src/TimeClock/
+src/ShandowTimer/
   Program.cs                 入口、单实例、数据目录解析、异常日志
   Core/                      计时引擎、显示拓扑分类、快捷键模型、设置模型、位置几何（可独立测试）
   Services/                  设置存储、Win32 P/Invoke、拓扑查询、全局热键、开机启动、屏幕信息
   UI/                        托盘与多屏控制器、计时器窗口、设置窗口、逐像素渲染器、图标
-tests/TimeClock.Tests/       18 项核心单元/集成测试（控制台）
-tests/TimeClock.UiSmoke/     79 项 UI / 控制器冒烟与模拟双屏测试（控制台，STA）
+tests/ShandowTimer.Tests/       19 项核心单元/集成测试（控制台）
+tests/ShandowTimer.UiSmoke/     79 项 UI / 控制器冒烟与模拟双屏测试（控制台，STA）
 tools/make-icon.ps1          生成多尺寸 App.ico
 assets/App.ico               应用图标
-docs/screenshots/            自动生成的界面与效果截图
+docs/screenshots/            精选保存的界面与效果截图（供 README 引用）
 docs/手动测试清单.md         需要你在真实环境逐项确认的清单
 packaging/使用说明.txt       随发布包附带的用户说明
 build.ps1                    一键构建 + 测试 + 打包
-release/                     已构建好的发布目录和 zip
+release/                     已构建好的发布目录和 zip（已加入 .gitignore）
+artifacts/                   测试生成的原始截图与中间产物（已加入 .gitignore）
 ```
+
+## 版本控制
+
+仓库已经初始化并配置好 `.gitignore`。提交只包含源码、测试、文档、图标和精选截图；`release/`、`artifacts/`、`.ui-test/`、各项目的 `bin/`/`obj/`、日志和编辑器配置不会进入版本库。提交历史按基线、仓库整理和改名等逻辑步骤拆分，可逐项回退：
+
+```powershell
+git log --oneline --decorate
+git status
+```
+
+重新运行 `.\build.ps1` 只会更新被忽略的 `artifacts/ui-smoke/` 和 `release/`，不会弄脏 Git 工作树。
 
 ## 技术实现速览
 

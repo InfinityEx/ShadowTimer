@@ -4,18 +4,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$version = '1.1.0'
-$project = Join-Path $root 'src\TimeClock\TimeClock.csproj'
-$unitProject = Join-Path $root 'tests\TimeClock.Tests\TimeClock.Tests.csproj'
-$smokeProject = Join-Path $root 'tests\TimeClock.UiSmoke\TimeClock.UiSmoke.csproj'
+$version = '1.2.0'
+$project = Join-Path $root 'src\ShandowTimer\ShandowTimer.csproj'
+$unitProject = Join-Path $root 'tests\ShandowTimer.Tests\ShandowTimer.Tests.csproj'
+$smokeProject = Join-Path $root 'tests\ShandowTimer.UiSmoke\ShandowTimer.UiSmoke.csproj'
 $smokeArtifacts = Join-Path $root 'artifacts\ui-smoke'
 $releaseRoot = Join-Path $root 'release'
-$appDir = Join-Path $releaseRoot 'TimeClock'
-$zipPath = Join-Path $releaseRoot "TimeClock-v$version-win-x64.zip"
+$appDir = Join-Path $releaseRoot 'ShandowTimer'
+$zipPath = Join-Path $releaseRoot "ShandowTimer-v$version-win-x64.zip"
 
 Push-Location $root
 try {
-    Write-Host '== Build TimeClock (Release, net472) ==' -ForegroundColor Cyan
+    Write-Host '== Build ShandowTimer (Release, net472) ==' -ForegroundColor Cyan
     & dotnet build $project -c Release --nologo -v:minimal
     if ($LASTEXITCODE -ne 0) { throw 'Application build failed.' }
 
@@ -23,14 +23,14 @@ try {
         Write-Host '== Build and run core tests ==' -ForegroundColor Cyan
         & dotnet build $unitProject -c Release --nologo -v:minimal
         if ($LASTEXITCODE -ne 0) { throw 'Core test build failed.' }
-        & (Join-Path $root 'tests\TimeClock.Tests\bin\Release\net472\TimeClock.Tests.exe')
+        & (Join-Path $root 'tests\ShandowTimer.Tests\bin\Release\net472\ShandowTimer.Tests.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Core tests failed.' }
 
         Write-Host '== Build and run UI/controller smoke tests ==' -ForegroundColor Cyan
         & dotnet build $smokeProject -c Release --nologo -v:minimal
         if ($LASTEXITCODE -ne 0) { throw 'UI smoke test build failed.' }
         New-Item -ItemType Directory -Path $smokeArtifacts -Force | Out-Null
-        & (Join-Path $root 'tests\TimeClock.UiSmoke\bin\Release\net472\TimeClock.UiSmoke.exe') $smokeArtifacts
+        & (Join-Path $root 'tests\ShandowTimer.UiSmoke\bin\Release\net472\ShandowTimer.UiSmoke.exe') $smokeArtifacts
         if ($LASTEXITCODE -ne 0) { throw 'UI/controller smoke tests failed.' }
     }
 
@@ -44,8 +44,8 @@ try {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
     New-Item -ItemType Directory -Path $appDir -Force | Out-Null
-    Copy-Item (Join-Path $root 'src\TimeClock\bin\Release\net472\TimeClock.exe') $appDir
-    Copy-Item (Join-Path $root 'src\TimeClock\bin\Release\net472\TimeClock.exe.config') $appDir
+    Copy-Item (Join-Path $root 'src\ShandowTimer\bin\Release\net472\ShandowTimer.exe') $appDir
+    Copy-Item (Join-Path $root 'src\ShandowTimer\bin\Release\net472\ShandowTimer.exe.config') $appDir
     Copy-Item (Join-Path $root 'packaging\使用说明.txt') (Join-Path $appDir '使用说明.txt')
 
     Write-Host '== Create zip package ==' -ForegroundColor Cyan
@@ -57,10 +57,10 @@ try {
         Remove-Item -LiteralPath $resolvedZip -Force
     }
     $stageDir = Join-Path $releaseRoot ('.zip-stage-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path (Join-Path $stageDir 'TimeClock') -Force | Out-Null
-    Copy-Item (Join-Path $appDir '*') (Join-Path $stageDir 'TimeClock')
+    New-Item -ItemType Directory -Path (Join-Path $stageDir 'ShandowTimer') -Force | Out-Null
+    Copy-Item (Join-Path $appDir '*') (Join-Path $stageDir 'ShandowTimer')
     try {
-        Compress-Archive -Path (Join-Path $stageDir 'TimeClock') -DestinationPath $zipPath -CompressionLevel Optimal
+        Compress-Archive -Path (Join-Path $stageDir 'ShandowTimer') -DestinationPath $zipPath -CompressionLevel Optimal
     }
     finally {
         if (Test-Path -LiteralPath $stageDir) {
@@ -68,7 +68,7 @@ try {
         }
     }
 
-    $exe = Get-Item (Join-Path $appDir 'TimeClock.exe')
+    $exe = Get-Item (Join-Path $appDir 'ShandowTimer.exe')
     $zip = Get-Item $zipPath
     Write-Host ''
     Write-Host 'Release ready:' -ForegroundColor Green
