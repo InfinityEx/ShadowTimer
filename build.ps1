@@ -7,14 +7,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$version = '1.4.0'
+$version = '1.4.1'
 $project = Join-Path $root 'src\ShadowTimer\ShadowTimer.csproj'
 $unitProject = Join-Path $root 'tests\ShadowTimer.Tests\ShadowTimer.Tests.csproj'
 $smokeProject = Join-Path $root 'tests\ShadowTimer.UiSmoke\ShadowTimer.UiSmoke.csproj'
 $smokeArtifacts = Join-Path $root 'artifacts\ui-smoke'
 $releaseRoot = Join-Path $root 'release'
-$appDir = Join-Path $releaseRoot 'ShadowTimer'
-$zipPath = Join-Path $releaseRoot "ShadowTimer-v$version-win-x64.zip"
 
 Push-Location $root
 try {
@@ -37,15 +35,19 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'UI/controller smoke tests failed.' }
     }
 
-    Write-Host '== Stage release folder ==' -ForegroundColor Cyan
+    Write-Host '== Create timestamped release build folder ==' -ForegroundColor Cyan
     New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
-    if (Test-Path -LiteralPath $appDir) {
-        $resolved = (Resolve-Path -LiteralPath $appDir).Path
-        if (-not $resolved.StartsWith($releaseRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Refusing to clean unexpected path: $resolved"
-        }
-        Remove-Item -LiteralPath $resolved -Recurse -Force
+    $buildStamp = Get-Date -Format 'yyyyMMdd_HHmm'
+    $baseBuildName = "ST_v${version}_build_$buildStamp"
+    $buildName = $baseBuildName
+    $collisionIndex = 2
+    while (Test-Path -LiteralPath (Join-Path $releaseRoot $buildName)) {
+        $buildName = $baseBuildName + '_' + $collisionIndex
+        $collisionIndex++
     }
+    $buildRoot = Join-Path $releaseRoot $buildName
+    $appDir = Join-Path $buildRoot 'release'
+    $zipPath = Join-Path $buildRoot "ShadowTimer_v${version}_portable.zip"
     New-Item -ItemType Directory -Path $appDir -Force | Out-Null
     Copy-Item (Join-Path $root 'src\ShadowTimer\bin\Release\net472\ShadowTimer.exe') $appDir
     Copy-Item (Join-Path $root 'src\ShadowTimer\bin\Release\net472\ShadowTimer.exe.config') $appDir
@@ -76,15 +78,8 @@ try {
         Write-Warning '跳过 Authenticode 签名（-SkipSigning）；该发布包不可作为已签名版本交付。'
     }
 
-    Write-Host '== Create zip package ==' -ForegroundColor Cyan
-    if (Test-Path -LiteralPath $zipPath) {
-        $resolvedZip = (Resolve-Path -LiteralPath $zipPath).Path
-        if (-not $resolvedZip.StartsWith($releaseRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Refusing to replace unexpected zip path: $resolvedZip"
-        }
-        Remove-Item -LiteralPath $resolvedZip -Force
-    }
-    $stageDir = Join-Path $releaseRoot ('.zip-stage-' + [Guid]::NewGuid().ToString('N'))
+    Write-Host '== Create portable zip package ==' -ForegroundColor Cyan
+    $stageDir = Join-Path $buildRoot ('.zip-stage-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path (Join-Path $stageDir 'ShadowTimer') -Force | Out-Null
     Copy-Item (Join-Path $appDir '*') (Join-Path $stageDir 'ShadowTimer')
     try {
@@ -100,8 +95,10 @@ try {
     $zip = Get-Item $zipPath
     Write-Host ''
     Write-Host 'Release ready:' -ForegroundColor Green
-    Write-Host ("  {0}  ({1:N0} bytes)" -f $exe.FullName, $exe.Length)
-    Write-Host ("  {0}  ({1:N0} bytes)" -f $zip.FullName, $zip.Length)
+    Write-Host ("  Build folder: {0}" -f $buildRoot)
+    Write-Host ("  Release dir:  {0}" -f $appDir)
+    Write-Host ("  Executable:   {0}  ({1:N0} bytes)" -f $exe.FullName, $exe.Length)
+    Write-Host ("  Portable zip: {0}  ({1:N0} bytes)" -f $zip.FullName, $zip.Length)
 }
 finally {
     Pop-Location
