@@ -74,3 +74,11 @@ ShadowTimer 是一款面向演示、汇报和课堂的 Windows 桌面倒计时�
 - 如果程序所在目录已有 `settings.json`，会优先使用该文件作为配置。
 - 使用 `--data-dir "D:\MyTimerData"` 参数启动，可以把配置保存到指定文件夹。
 - 在程序旁放置 `portable.flag` 文件，可启用旧的便携数据目录方式。
+
+## 开源许可证
+
+本项目采用 **GNU General Public License v3.0（GPL-3.0-only）** 开源许可证。
+
+Copyright (C) 2026 GitHub: InfinityEx / Gitee: 時無_Kaze
+
+你可以依据自由软件基金会发布的 GNU 通用公共许可证第 3 版的条款使用、复制、修改和分发本程序。本程序不提供任何担保；向他人分发本程序或其修改版时，须遵守 GPL-3.0 的要求，包括提供相应的源代码和许可证文本。完整条款见项目根目录的 [LICENSE](LICENSE)。

@@ -52,6 +52,7 @@ try {
     Copy-Item (Join-Path $root 'src\ShadowTimer\bin\Release\net472\ShadowTimer.exe') $appDir
     Copy-Item (Join-Path $root 'src\ShadowTimer\bin\Release\net472\ShadowTimer.exe.config') $appDir
     Copy-Item (Join-Path $root 'packaging\使用说明.txt') (Join-Path $appDir '使用说明.txt')
+    Copy-Item (Join-Path $root 'LICENSE') (Join-Path $appDir 'LICENSE')
 
     $publishedExe = Join-Path $appDir 'ShadowTimer.exe'
     if (-not $SkipSigning) {
