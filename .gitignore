@@ -15,3 +15,9 @@ artifacts/
 *.suo
 *.log
 debug.log
+
+# Local detailed AI-generated notes (not part of the public repository)
+readme_aigc.md
+
+# Local signing material; never publish or put into release artifacts
+assets/InfinityEx-CodeSigning.cer
