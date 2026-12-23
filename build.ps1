@@ -8,7 +8,7 @@ $version = '1.1.0'
 $project = Join-Path $root 'src\TimeClock\TimeClock.csproj'
 $unitProject = Join-Path $root 'tests\TimeClock.Tests\TimeClock.Tests.csproj'
 $smokeProject = Join-Path $root 'tests\TimeClock.UiSmoke\TimeClock.UiSmoke.csproj'
-$screenshots = Join-Path $root 'docs\screenshots'
+$smokeArtifacts = Join-Path $root 'artifacts\ui-smoke'
 $releaseRoot = Join-Path $root 'release'
 $appDir = Join-Path $releaseRoot 'TimeClock'
 $zipPath = Join-Path $releaseRoot "TimeClock-v$version-win-x64.zip"
@@ -29,8 +29,8 @@ try {
         Write-Host '== Build and run UI/controller smoke tests ==' -ForegroundColor Cyan
         & dotnet build $smokeProject -c Release --nologo -v:minimal
         if ($LASTEXITCODE -ne 0) { throw 'UI smoke test build failed.' }
-        New-Item -ItemType Directory -Path $screenshots -Force | Out-Null
-        & (Join-Path $root 'tests\TimeClock.UiSmoke\bin\Release\net472\TimeClock.UiSmoke.exe') $screenshots
+        New-Item -ItemType Directory -Path $smokeArtifacts -Force | Out-Null
+        & (Join-Path $root 'tests\TimeClock.UiSmoke\bin\Release\net472\TimeClock.UiSmoke.exe') $smokeArtifacts
         if ($LASTEXITCODE -ne 0) { throw 'UI/controller smoke tests failed.' }
     }
 

@@ -44,7 +44,7 @@ namespace TimeClock.UiSmoke
             Application.SetCompatibleTextRenderingDefault(false);
             _outputDirectory = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0])
                 ? Path.GetFullPath(args[0])
-                : Path.Combine(Directory.GetCurrentDirectory(), "docs", "screenshots");
+                : Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "ui-smoke");
             Directory.CreateDirectory(_outputDirectory);
 
             try
