@@ -1,0 +1,17 @@
+# Generated release packages and build output
+release/
+**/bin/
+**/obj/
+
+# Local test, smoke and packaging artifacts
+.ui-test/
+.build-probe*/
+artifacts/
+
+# Editor settings and logs
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+debug.log
