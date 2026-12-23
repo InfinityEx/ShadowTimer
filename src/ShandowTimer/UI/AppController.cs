@@ -56,12 +56,26 @@ namespace ShandowTimer.UI
         private SettingsForm _settingsForm;
 
         public AppController(string dataDirectory)
-            : this(dataDirectory, DisplayTopologyService.Query, DisplayInfo.FromActualScreens)
+            : this(dataDirectory, false)
+        {
+        }
+
+        public AppController(string dataDirectory, bool openSettingsOnStart)
+            : this(dataDirectory, openSettingsOnStart, DisplayTopologyService.Query, DisplayInfo.FromActualScreens)
         {
         }
 
         internal AppController(
             string dataDirectory,
+            Func<DisplayTopologySnapshot> topologyProbe,
+            Func<IReadOnlyList<DisplayInfo>> screensProvider)
+            : this(dataDirectory, false, topologyProbe, screensProvider)
+        {
+        }
+
+        private AppController(
+            string dataDirectory,
+            bool openSettingsOnStart,
             Func<DisplayTopologySnapshot> topologyProbe,
             Func<IReadOnlyList<DisplayInfo>> screensProvider)
         {
@@ -70,7 +84,7 @@ namespace ShandowTimer.UI
             _store = new SettingsStore(dataDirectory);
             bool firstRun;
             _settings = _store.Load(out firstRun).Normalize();
-            _isFirstRun = firstRun;
+            _isFirstRun = firstRun || openSettingsOnStart;
             _engine = new TimerEngine(_settings.DurationSeconds);
 
             _anchor = new TimerForm(_settings, false);

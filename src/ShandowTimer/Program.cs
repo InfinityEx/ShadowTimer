@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using ShandowTimer.Services;
 using ShandowTimer.UI;
 
 namespace ShandowTimer
@@ -13,13 +14,14 @@ namespace ShandowTimer
         [STAThread]
         private static void Main(string[] args)
         {
-            var dataDirectory = ResolveDataDirectory(args);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+
+            string dataDirectory = null;
             Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
             {
-                LogUnhandled(dataDirectory, e.Exception);
+                LogUnhandled(dataDirectory ?? Path.Combine(Path.GetTempPath(), "ShandowTimer"), e.Exception);
                 MessageBox.Show(
                     "ShandowTimer（影子计时器）遇到一个未处理的错误：\r\n" + e.Exception.Message + "\r\n\r\n详细信息已写入配置目录下的 error.log。",
                     "ShandowTimer",
@@ -28,8 +30,27 @@ namespace ShandowTimer
             };
             AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e)
             {
-                LogUnhandled(dataDirectory, e.ExceptionObject as Exception);
+                LogUnhandled(dataDirectory ?? Path.Combine(Path.GetTempPath(), "ShandowTimer"), e.ExceptionObject as Exception);
             };
+
+            ResolvedDataDirectory resolved;
+            try
+            {
+                resolved = ResolveDataDirectory(args);
+            }
+            catch (Exception exception)
+            {
+                LogUnhandled(Path.Combine(Path.GetTempPath(), "ShandowTimer"), exception);
+                MessageBox.Show(
+                    "ShandowTimer 无法确定配置文件保存位置：\r\n" + exception.Message + "\r\n\r\n详细信息已写入临时目录下的 error.log。",
+                    "ShandowTimer",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
+            if (resolved == null) return;
+            dataDirectory = resolved.DataDirectory;
 
             var mutexName = BuildMutexName(dataDirectory);
             using (var mutex = new Mutex(true, mutexName, out var createdNew))
@@ -46,7 +67,7 @@ namespace ShandowTimer
 
                 try
                 {
-                    using (var controller = new AppController(dataDirectory))
+                    using (var controller = new AppController(dataDirectory, resolved.OpenSettingsOnStart))
                     {
                         controller.ExitRequested += delegate { Application.ExitThread(); };
                         controller.Start();
@@ -75,44 +96,95 @@ namespace ShandowTimer
             }
         }
 
-        private static string ResolveDataDirectory(string[] args)
+        /// <summary>
+        /// Chooses the settings directory. Explicit --data-dir and existing configs never
+        /// prompt. Only when no config exists anywhere does the first-run dialog ask whether
+        /// to use %APPDATA%\ShandowTimer or a settings.json beside the executable.
+        /// </summary>
+        private static ResolvedDataDirectory ResolveDataDirectory(string[] args)
         {
-            if (args != null)
+            var explicitDirectory = GetExplicitDataDirectory(args);
+            if (!string.IsNullOrWhiteSpace(explicitDirectory))
             {
-                for (var i = 0; i < args.Length; i++)
-                {
-                    string value = null;
-                    if (string.Equals(args[i], "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-                    {
-                        value = args[i + 1];
-                    }
-                    else if (args[i] != null && args[i].StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        value = args[i].Substring("--data-dir=".Length);
-                    }
+                return new ResolvedDataDirectory { DataDirectory = explicitDirectory, OpenSettingsOnStart = false };
+            }
 
-                    if (!string.IsNullOrWhiteSpace(value))
+            var programDirectory = AppDomain.CurrentDomain.BaseDirectory;
+            var appDataRoot = GetAppDataRoot();
+            var appDataDirectory = ConfigLocationResolver.GetAppDataDirectory(appDataRoot);
+            TryMigrateLegacySettings(Path.Combine(appDataRoot, "TimeClock"), appDataDirectory);
+
+            var existing = ConfigLocationResolver.FindExistingDataDirectory(
+                appDataRoot,
+                programDirectory,
+                File.Exists(Path.Combine(programDirectory, "portable.flag")));
+            if (existing != null)
+            {
+                return new ResolvedDataDirectory { DataDirectory = existing, OpenSettingsOnStart = false };
+            }
+
+            while (true)
+            {
+                ConfigLocationChoice choice;
+                using (var dialog = new ConfigLocationDialog(appDataDirectory, programDirectory))
+                {
+                    var result = dialog.ShowDialog();
+                    choice = result == DialogResult.OK ? dialog.Choice : ConfigLocationChoice.Exit;
+                }
+
+                if (choice == ConfigLocationChoice.Exit) return null;
+                var selectedDirectory = choice == ConfigLocationChoice.AppData ? appDataDirectory : programDirectory;
+                string error;
+                if (ConfigLocationResolver.TryCreateInitialSettings(selectedDirectory, out error))
+                {
+                    return new ResolvedDataDirectory
                     {
-                        try
-                        {
-                            return Path.GetFullPath(value);
-                        }
-                        catch
-                        {
-                            // Fall back to the standard profile location on malformed input.
-                        }
+                        DataDirectory = selectedDirectory,
+                        OpenSettingsOnStart = true
+                    };
+                }
+
+                MessageBox.Show(
+                    "无法在该位置保存配置文件：\r\n" + selectedDirectory + "\r\n\r\n" + error
+                    + "\r\n\r\n请改选 AppData，或将程序移动到有写入权限的目录后重试。",
+                    "ShandowTimer",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        }
+
+        private static string GetExplicitDataDirectory(string[] args)
+        {
+            if (args == null) return null;
+            for (var i = 0; i < args.Length; i++)
+            {
+                string value = null;
+                if (string.Equals(args[i], "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    value = args[i + 1];
+                }
+                else if (args[i] != null && args[i].StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = args[i].Substring("--data-dir=".Length);
+                }
+
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    try
+                    {
+                        return Path.GetFullPath(value);
+                    }
+                    catch
+                    {
+                        // Fall through to normal first-run/persisted location resolution.
                     }
                 }
             }
+            return null;
+        }
 
-            // Portable mode: drop an empty "portable.flag" beside the exe to keep
-            // settings in a data folder next to the program instead of %APPDATA%.
-            var portableMarker = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "portable.flag");
-            if (File.Exists(portableMarker))
-            {
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
-            }
-
+        private static string GetAppDataRoot()
+        {
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             if (string.IsNullOrWhiteSpace(appData))
             {
@@ -122,9 +194,7 @@ namespace ShandowTimer
             {
                 appData = AppDomain.CurrentDomain.BaseDirectory;
             }
-            var dataDirectory = Path.Combine(appData, "ShandowTimer");
-            TryMigrateLegacySettings(Path.Combine(appData, "TimeClock"), dataDirectory);
-            return dataDirectory;
+            return appData;
         }
 
         /// <summary>
@@ -179,6 +249,12 @@ namespace ShandowTimer
             {
                 // Logging is best-effort and must not mask the original error.
             }
+        }
+
+        private sealed class ResolvedDataDirectory
+        {
+            public string DataDirectory { get; set; }
+            public bool OpenSettingsOnStart { get; set; }
         }
     }
 }

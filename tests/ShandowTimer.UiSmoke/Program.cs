@@ -49,10 +49,12 @@ namespace ShandowTimer.UiSmoke
 
             try
             {
+                RenderConfigLocationSnapshots();
                 RenderSettingsSnapshots();
                 RenderTimerSnapshots();
                 RunControllerSmoke();
                 RunSimulatedProjectionSmoke();
+                RunFirstRunChoiceControllerSmoke();
             }
             catch (Exception exception)
             {
@@ -67,6 +69,61 @@ namespace ShandowTimer.UiSmoke
             GC.WaitForPendingFinalizers();
             Console.WriteLine("finalizers complete.");
             return _failed == 0 ? 0 : 1;
+        }
+
+        private static void RenderConfigLocationSnapshots()
+        {
+            var appDataDirectory = @"C:\Users\Demonstrator\AppData\Roaming\ShandowTimer";
+            var programDirectory = @"D:\Tools\ShandowTimer";
+
+            var dialog = new ConfigLocationDialog(appDataDirectory, programDirectory);
+            try
+            {
+                dialog.StartPosition = FormStartPosition.Manual;
+                dialog.Location = new Point(120, 70);
+                dialog.TopMost = false;
+                dialog.Show();
+                Pump(220);
+                Check("first-run location dialog is visible with two options", dialog.Visible && dialog.Width > 600 && dialog.Height > 450);
+                Capture(dialog, Path.Combine(_outputDirectory, "config-location.png"));
+                ((Button)Field(dialog, "_appDataButton")).PerformClick();
+                Pump(120);
+                Check("AppData button selects the AppData config location", dialog.Choice == ConfigLocationChoice.AppData);
+            }
+            finally
+            {
+                if (!dialog.IsDisposed) dialog.Dispose();
+            }
+
+            var programDialog = new ConfigLocationDialog(appDataDirectory, programDirectory);
+            try
+            {
+                programDialog.TopMost = false;
+                programDialog.Show();
+                Pump(100);
+                ((Button)Field(programDialog, "_programButton")).PerformClick();
+                Pump(120);
+                Check("program-directory button selects the portable config location", programDialog.Choice == ConfigLocationChoice.ProgramDirectory);
+            }
+            finally
+            {
+                if (!programDialog.IsDisposed) programDialog.Dispose();
+            }
+
+            var exitDialog = new ConfigLocationDialog(appDataDirectory, programDirectory);
+            try
+            {
+                exitDialog.TopMost = false;
+                exitDialog.Show();
+                Pump(100);
+                ((Button)Field(exitDialog, "_exitButton")).PerformClick();
+                Pump(120);
+                Check("Exit button cancels first-run setup", exitDialog.Choice == ConfigLocationChoice.Exit);
+            }
+            finally
+            {
+                if (!exitDialog.IsDisposed) exitDialog.Dispose();
+            }
         }
 
         private static void RenderSettingsSnapshots()
@@ -477,6 +534,56 @@ namespace ShandowTimer.UiSmoke
                 catch
                 {
                 }
+            }
+        }
+
+        private static void RunFirstRunChoiceControllerSmoke()
+        {
+            var dataDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "first-choice-" + Guid.NewGuid().ToString("N"));
+            AppController controller = null;
+            try
+            {
+                string error;
+                var created = ConfigLocationResolver.TryCreateInitialSettings(dataDir, out error);
+                Check("Choosing a first-run location can pre-create default settings", created && File.Exists(Path.Combine(dataDir, "settings.json")) && string.IsNullOrEmpty(error));
+
+                controller = new AppController(dataDir, true);
+                var exitRequested = false;
+                controller.ExitRequested += delegate { exitRequested = true; };
+                controller.Start();
+                Pump(750);
+                var openedSettings = Application.OpenForms.OfType<SettingsForm>().FirstOrDefault();
+                Check("First-run settings dialog still opens after default config is pre-created", openedSettings != null && openedSettings.Visible);
+
+                ((ToolStripMenuItem)Field(controller, "_exitItem")).PerformClick();
+                Pump(100);
+                Check("First-run-choice controller exits cleanly", exitRequested);
+                controller.Dispose();
+                controller = null;
+                Pump(120);
+
+                var later = new AppController(dataDir);
+                try
+                {
+                    later.Start();
+                    Pump(650);
+                    Check("A later run reuses the pre-created config and does not re-prompt", !Application.OpenForms.OfType<SettingsForm>().Any());
+                }
+                finally
+                {
+                    later.Dispose();
+                    Pump(100);
+                }
+            }
+            finally
+            {
+                try { if (controller != null) controller.Dispose(); } catch { }
+                try { Pump(80); } catch { }
+                foreach (var form in Application.OpenForms.Cast<Form>().ToList())
+                {
+                    if (form is SettingsForm) ((SettingsForm)form).SuppressClosePromptAndClose();
+                }
+                try { if (Directory.Exists(dataDir)) Directory.Delete(dataDir, true); } catch { }
             }
         }
 

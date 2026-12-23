@@ -440,6 +440,71 @@ namespace ShandowTimer.Tests
                 }
             });
 
+            Test("Config location resolver prefers local config, portable data, portable flag, then AppData", delegate
+            {
+                var temp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "location-" + Guid.NewGuid().ToString("N"));
+                var appDataRoot = Path.Combine(temp, "Roaming");
+                var programDirectory = Path.Combine(temp, "Program");
+                try
+                {
+                    Directory.CreateDirectory(appDataRoot);
+                    Directory.CreateDirectory(programDirectory);
+                    var appDataDirectory = ConfigLocationResolver.GetAppDataDirectory(appDataRoot);
+                    var portableDataDirectory = ConfigLocationResolver.GetPortableDataDirectory(programDirectory);
+
+                    Equal<string>(null, ConfigLocationResolver.FindExistingDataDirectory(appDataRoot, programDirectory, false));
+
+                    Directory.CreateDirectory(appDataDirectory);
+                    File.WriteAllText(Path.Combine(appDataDirectory, "settings.json"), "appdata");
+                    Equal(appDataDirectory, ConfigLocationResolver.FindExistingDataDirectory(appDataRoot, programDirectory, false));
+
+                    // An explicit legacy portable.flag still overrides an AppData config,
+                    // even before the data\settings.json file has been created.
+                    Equal(portableDataDirectory, ConfigLocationResolver.FindExistingDataDirectory(appDataRoot, programDirectory, true));
+                    Directory.CreateDirectory(portableDataDirectory);
+                    File.WriteAllText(Path.Combine(portableDataDirectory, "settings.json"), "portable-data");
+                    Equal(portableDataDirectory, ConfigLocationResolver.FindExistingDataDirectory(appDataRoot, programDirectory, false));
+
+                    // The new first-run choice writes settings.json beside the exe and
+                    // takes priority over both legacy portable data and AppData.
+                    File.WriteAllText(Path.Combine(programDirectory, "settings.json"), "local");
+                    Equal(programDirectory, ConfigLocationResolver.FindExistingDataDirectory(appDataRoot, programDirectory, false));
+                    Equal(programDirectory, ConfigLocationResolver.FindExistingDataDirectory(appDataRoot, programDirectory, true));
+                }
+                finally
+                {
+                    try { Directory.Delete(temp, true); } catch { }
+                }
+            });
+
+            Test("Creating initial settings in the chosen directory writes defaults once without overwriting", delegate
+            {
+                var temp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "initial-settings-" + Guid.NewGuid().ToString("N"));
+                var chosenDirectory = Path.Combine(temp, "ChosenLocation");
+                try
+                {
+                    string error;
+                    True(ConfigLocationResolver.TryCreateInitialSettings(chosenDirectory, out error), "Creating defaults should succeed. Error=" + error);
+                    Equal<string>(null, error);
+                    var settingsPath = Path.Combine(chosenDirectory, "settings.json");
+                    True(File.Exists(settingsPath), "The chosen location should immediately contain settings.json.");
+                    bool firstRun;
+                    var loaded = new SettingsStore(chosenDirectory).Load(out firstRun);
+                    False(firstRun, "Pre-created defaults are an existing config, so the next startup must not re-prompt.");
+                    Equal(300, loaded.DurationSeconds);
+
+                    File.WriteAllText(settingsPath, "{\"DurationSeconds\":777,\"FinishMessageText\":\"请勿覆盖\"}");
+                    True(ConfigLocationResolver.TryCreateInitialSettings(chosenDirectory, out error), "A second initialization call should be non-destructive.");
+                    loaded = new SettingsStore(chosenDirectory).Load(out firstRun);
+                    Equal(777, loaded.DurationSeconds);
+                    Equal("请勿覆盖", loaded.FinishMessageText);
+                }
+                finally
+                {
+                    try { Directory.Delete(temp, true); } catch { }
+                }
+            });
+
             Test("Windows display topology API returns a recognized current mode", delegate
             {
                 var snapshot = DisplayTopologyService.Query();
