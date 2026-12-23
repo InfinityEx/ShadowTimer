@@ -50,10 +50,10 @@ namespace ShadowTimer.Core
         public int AnchorOffsetX { get; set; } = -1;
         public int AnchorOffsetY { get; set; } = -1;
 
-        public HotkeySetting HotkeyTogglePause { get; set; } = new HotkeySetting { Key = "F1" };
-        public HotkeySetting HotkeyReset { get; set; } = new HotkeySetting { Key = "F2" };
-        public HotkeySetting HotkeyToggleVisible { get; set; } = new HotkeySetting { Key = "F3" };
-        public HotkeySetting HotkeyAddMinute { get; set; } = new HotkeySetting { Key = "F4" };
+        public HotkeySetting HotkeyTogglePause { get; set; } = new HotkeySetting { Ctrl = true, Key = "F1" };
+        public HotkeySetting HotkeyReset { get; set; } = new HotkeySetting { Ctrl = true, Key = "F2" };
+        public HotkeySetting HotkeyToggleVisible { get; set; } = new HotkeySetting { Ctrl = true, Key = "F3" };
+        public HotkeySetting HotkeyAddMinute { get; set; } = new HotkeySetting { Ctrl = true, Key = "F4" };
 
         public AppSettings Normalize()
         {

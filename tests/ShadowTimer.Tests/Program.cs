@@ -145,10 +145,11 @@ namespace ShadowTimer.Tests
             {
                 var settings = new AppSettings().Normalize();
                 Equal("F1", settings.HotkeyTogglePause.Key);
-                Equal("F1", HotkeyCatalog.Format(settings.HotkeyTogglePause));
-                Equal("F2", HotkeyCatalog.Format(settings.HotkeyReset));
-                Equal("F3", HotkeyCatalog.Format(settings.HotkeyToggleVisible));
-                Equal("F4", HotkeyCatalog.Format(settings.HotkeyAddMinute));
+                Equal("Ctrl + F1", HotkeyCatalog.Format(settings.HotkeyTogglePause));
+                Equal("Ctrl + F2", HotkeyCatalog.Format(settings.HotkeyReset));
+                Equal("Ctrl + F3", HotkeyCatalog.Format(settings.HotkeyToggleVisible));
+                Equal("Ctrl + F4", HotkeyCatalog.Format(settings.HotkeyAddMinute));
+                Equal("Ctrl + F1", HotkeyCatalog.Format(HotkeyCatalog.Default(HotkeyAction.TogglePause)));
 
                 var plainLetter = new HotkeySetting { Key = "K" };
                 Equal("Ctrl + K", HotkeyCatalog.Format(HotkeyCatalog.Normalize(plainLetter, HotkeyAction.Reset)));
@@ -160,6 +161,7 @@ namespace ShadowTimer.Tests
                 var reserved = new HotkeySetting { Alt = true, Key = "F4" };
                 True(HotkeyCatalog.IsReserved(reserved), "Alt+F4 must be rejected.");
                 Equal("F2", HotkeyCatalog.Normalize(reserved, HotkeyAction.Reset).Key);
+                True(HotkeyCatalog.Normalize(reserved, HotkeyAction.Reset).Ctrl, "Reserved fallback should be Ctrl+F2.");
                 Equal(12, HotkeyCatalog.All.Count(k => k.CanStandAlone));
                 Equal(12, HotkeyCatalog.All.Count(k => k.Id.StartsWith("F", StringComparison.Ordinal) && k.CanStandAlone));
             });
@@ -239,8 +241,48 @@ namespace ShadowTimer.Tests
                     False(loaded.AutoStartInPresentationFullscreen, "Presentation fullscreen auto-timing should round-trip.");
                     Equal("Ctrl + Alt + 空格", HotkeyCatalog.Format(loaded.HotkeyTogglePause));
                     Equal("Ctrl + Shift + R", HotkeyCatalog.Format(loaded.HotkeyReset));
-                    Equal("F3", HotkeyCatalog.Format(loaded.HotkeyToggleVisible));
+                    Equal("Ctrl + F3", HotkeyCatalog.Format(loaded.HotkeyToggleVisible));
                     Equal(777, loaded.AnchorOffsetX);
+                }
+                finally
+                {
+                    try { Directory.Delete(temp, true); } catch { }
+                }
+            });
+
+            Test("Legacy bare F1-F4 defaults upgrade to Ctrl defaults, while custom shortcuts stay intact", delegate
+            {
+                var temp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test-data-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    var store = new SettingsStore(temp);
+                    store.Save(new AppSettings
+                    {
+                        HotkeyTogglePause = new HotkeySetting { Key = "F1" },
+                        HotkeyReset = new HotkeySetting { Key = "F2" },
+                        HotkeyToggleVisible = new HotkeySetting { Key = "F3" },
+                        HotkeyAddMinute = new HotkeySetting { Key = "F4" }
+                    });
+                    bool firstRun;
+                    var loaded = store.Load(out firstRun);
+                    False(firstRun, "An existing legacy config is not a first run.");
+                    Equal("Ctrl + F1", HotkeyCatalog.Format(loaded.HotkeyTogglePause));
+                    Equal("Ctrl + F2", HotkeyCatalog.Format(loaded.HotkeyReset));
+                    Equal("Ctrl + F3", HotkeyCatalog.Format(loaded.HotkeyToggleVisible));
+                    Equal("Ctrl + F4", HotkeyCatalog.Format(loaded.HotkeyAddMinute));
+
+                    var custom = new AppSettings
+                    {
+                        HotkeyTogglePause = new HotkeySetting { Key = "F5" },
+                        HotkeyReset = new HotkeySetting { Shift = true, Key = "F2" },
+                        HotkeyToggleVisible = new HotkeySetting { Ctrl = true, Alt = true, Key = "F3" }
+                    };
+                    store.Save(custom);
+                    loaded = store.Load(out firstRun);
+                    Equal("F5", HotkeyCatalog.Format(loaded.HotkeyTogglePause));
+                    Equal("Shift + F2", HotkeyCatalog.Format(loaded.HotkeyReset));
+                    Equal("Ctrl + Alt + F3", HotkeyCatalog.Format(loaded.HotkeyToggleVisible));
+                    Equal("Ctrl + F4", HotkeyCatalog.Format(loaded.HotkeyAddMinute));
                 }
                 finally
                 {
@@ -273,9 +315,11 @@ namespace ShadowTimer.Tests
             {
                 var original = new AppSettings().Normalize();
                 var copy = original.Clone();
-                copy.HotkeyReset.Ctrl = true;
+                var originalCtrl = original.HotkeyReset.Ctrl;
+                copy.HotkeyReset.Ctrl = !originalCtrl;
                 copy.BackgroundColor = "#000000";
-                False(original.HotkeyReset.Ctrl, "Changing a clone must not change the original hotkey.");
+                Equal(originalCtrl, original.HotkeyReset.Ctrl);
+                True(copy.HotkeyReset.Ctrl != originalCtrl, "The clone hotkey should have been changed for this test.");
                 True(original.BackgroundColor != "#000000", "Changing a clone must not change original appearance.");
             });
 

@@ -29,7 +29,9 @@ namespace ShadowTimer.Services
                 var json = File.ReadAllText(SettingsPath, Encoding.UTF8);
                 var loaded = _serializer.Deserialize<AppSettings>(json);
                 if (loaded == null) throw new InvalidDataException("配置文件为空。");
-                return loaded.Normalize();
+                var normalized = loaded.Normalize();
+                HotkeyCatalog.UpgradeLegacyBareDefaults(normalized);
+                return normalized;
             }
             catch
             {

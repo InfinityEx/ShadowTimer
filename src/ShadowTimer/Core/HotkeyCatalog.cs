@@ -60,12 +60,32 @@ namespace ShadowTimer.Core
         {
             switch (action)
             {
-                case HotkeyAction.TogglePause: return new HotkeySetting { Key = "F1" };
-                case HotkeyAction.Reset: return new HotkeySetting { Key = "F2" };
-                case HotkeyAction.ToggleVisible: return new HotkeySetting { Key = "F3" };
-                case HotkeyAction.AddMinute: return new HotkeySetting { Key = "F4" };
+                case HotkeyAction.TogglePause: return new HotkeySetting { Ctrl = true, Key = "F1" };
+                case HotkeyAction.Reset: return new HotkeySetting { Ctrl = true, Key = "F2" };
+                case HotkeyAction.ToggleVisible: return new HotkeySetting { Ctrl = true, Key = "F3" };
+                case HotkeyAction.AddMinute: return new HotkeySetting { Ctrl = true, Key = "F4" };
                 default: throw new ArgumentOutOfRangeException("action");
             }
+        }
+
+        /// <summary>
+        /// Old releases used bare F1–F4 as their defaults. When loading such a saved
+        /// configuration, add Ctrl to exactly those legacy defaults so the new safe
+        /// defaults take effect after an upgrade. Custom combinations are not touched.
+        /// </summary>
+        public static void UpgradeLegacyBareDefaults(AppSettings settings)
+        {
+            if (settings == null) return;
+            UpgradeLegacyBareDefault(settings.HotkeyTogglePause, "F1");
+            UpgradeLegacyBareDefault(settings.HotkeyReset, "F2");
+            UpgradeLegacyBareDefault(settings.HotkeyToggleVisible, "F3");
+            UpgradeLegacyBareDefault(settings.HotkeyAddMinute, "F4");
+        }
+
+        private static void UpgradeLegacyBareDefault(HotkeySetting hotkey, string legacyKey)
+        {
+            if (hotkey == null || hotkey.Ctrl || hotkey.Alt || hotkey.Shift || hotkey.Win) return;
+            if (string.Equals(hotkey.Key, legacyKey, StringComparison.OrdinalIgnoreCase)) hotkey.Ctrl = true;
         }
 
         public static HotkeySetting Get(AppSettings settings, HotkeyAction action)

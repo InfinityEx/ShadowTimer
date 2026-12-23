@@ -51,6 +51,7 @@ namespace ShadowTimer.UiSmoke
             {
                 RenderConfigLocationSnapshots();
                 RenderSettingsSnapshots();
+                RunSettingsInteractionSmoke();
                 RenderTimerSnapshots();
                 RunControllerSmoke();
                 RunSimulatedProjectionSmoke();
@@ -166,6 +167,12 @@ namespace ShadowTimer.UiSmoke
                     && aboutTexts.Contains("DeepSeek V4.1 Flash-1214")
                     && aboutTexts.Contains("https://github.com/InfinityEx")
                     && aboutTexts.Contains("https://gitee.com/InfinityEx"));
+                Check("About page no longer shows the removed footer sentence", !aboutTexts.Any(text => text.Contains("Windows 原生桌面计时器")));
+                var projectionTexts = AllControlTexts(tabs.TabPages[3]).ToList();
+                Check("projection and presentation auto-timing are marked as experimental",
+                    projectionTexts.Contains("扩展屏幕自动同步（实验性功能）")
+                    && projectionTexts.Contains("演示全屏自动计时（实验性功能）")
+                    && !projectionTexts.Any(text => text.Contains("我还没测试")));
 
                 var layout = form.Controls.OfType<TableLayoutPanel>().First();
                 var beforeRows = layout.GetRowHeights();
@@ -181,6 +188,130 @@ namespace ShadowTimer.UiSmoke
                 form.SuppressClosePromptAndClose();
                 form.Dispose();
                 Pump(80);
+            }
+        }
+
+        private static void RunSettingsInteractionSmoke()
+        {
+            var applied = new List<AppSettings>();
+            var form = new SettingsForm(
+                new AppSettings().Normalize(),
+                delegate(AppSettings draft)
+                {
+                    applied.Add(draft.Clone());
+                    return new List<string>();
+                },
+                delegate { return "当前投影模式：单屏 · 无需创建副屏计时器"; },
+                delegate { return "当前状态：未检测到演示全屏"; });
+            try
+            {
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new Point(42, 36);
+                form.TopMost = false;
+                form.Show();
+                Pump(160);
+
+                var saveButton = (Button)Field(form, "_saveButton");
+                var cancelButton = (Button)Field(form, "_cancelButton");
+                var applyButton = (Button)Field(form, "_applyButton");
+                Check("footer buttons are labeled 确定, 取消, 应用设置",
+                    saveButton.Text == "确定" && cancelButton.Text == "取消" && applyButton.Text == "应用设置");
+                Check("footer buttons follow Windows order 确定 / 取消 / 应用设置",
+                    saveButton.Left < cancelButton.Left && cancelButton.Left < applyButton.Left
+                    && saveButton.Visible && cancelButton.Visible && applyButton.Visible);
+
+                var minutes = (NumericUpDown)Field(form, "_minutes");
+                var seconds = (NumericUpDown)Field(form, "_seconds");
+                var fontSize = (NumericUpDown)Field(form, "_fontSize");
+                var outline = (NumericUpDown)Field(form, "_outlineThickness");
+                var finishMinutes = (NumericUpDown)Field(form, "_finishMinutes");
+                var finishSeconds = (NumericUpDown)Field(form, "_finishSeconds");
+                var finishFontSize = (NumericUpDown)Field(form, "_finishFontSize");
+                var finishOutline = (NumericUpDown)Field(form, "_finishOutlineThickness");
+                var finishMessage = (TextBox)Field(form, "_finishMessageTextBox");
+
+                ClearNumericInput(minutes, seconds);
+                Check("clearing timer minutes and leaving the field resolves to 0", minutes.Value == 0m && minutes.Text == "0");
+                seconds.Value = 30;
+                ClearNumericInput(seconds, minutes);
+                Check("clearing timer seconds and leaving the field resolves to 0", seconds.Value == 0m && seconds.Text == "0");
+                finishSeconds.Value = 10;
+                ClearNumericInput(finishSeconds, finishMinutes);
+                Check("clearing finish-message seconds and leaving the field resolves to 0", finishSeconds.Value == 0m && finishSeconds.Text == "0");
+
+                fontSize.Value = 140;
+                ClearNumericInput(fontSize, outline);
+                Check("clearing timer font size restores the last applied value on blur", fontSize.Value == 120m && fontSize.Text == "120");
+                outline.Value = 3.0m;
+                ClearNumericInput(outline, fontSize);
+                Check("clearing timer outline restores the last applied value on blur", outline.Value == 2.0m && outline.Text == "2.0");
+                finishFontSize.Value = 100;
+                ClearNumericInput(finishFontSize, finishOutline);
+                Check("clearing finish-message font size restores the last applied value on blur", finishFontSize.Value == 84m && finishFontSize.Text == "84");
+                finishOutline.Value = 3.0m;
+                ClearNumericInput(finishOutline, finishMessage);
+                Check("clearing finish-message outline restores the last applied value on blur", finishOutline.Value == 2.0m && finishOutline.Text == "2.0");
+
+                minutes.Value = 2;
+                seconds.Value = 30;
+                finishSeconds.Value = 10;
+                fontSize.Value = 96;
+                finishMessage.Text = "时间到";
+                applyButton.PerformClick();
+                Pump(180);
+                Check("应用设置 applies current settings and keeps the dialog open",
+                    applied.Count == 1 && form.Visible && !form.IsDisposed && applied[0].DurationSeconds == 150 && applied[0].FontSize == 96);
+                Check("应用设置 clears the dirty state after a successful apply", !(bool)Field(form, "_dirty"));
+
+                ClearNumericInput(seconds, applyButton);
+                applyButton.PerformClick();
+                Pump(180);
+                Check("clearing seconds then clicking 应用设置 saves 0 seconds instead of the old value",
+                    applied.Count == 2 && applied[1].DurationSeconds == 120 && seconds.Value == 0m && seconds.Text == "0" && form.Visible);
+
+                ClearNumericInput(fontSize, outline);
+                Check("style fallback uses the most recently applied value", fontSize.Value == 96m && fontSize.Text == "96");
+
+                minutes.Value = 3;
+                seconds.Value = 15;
+                saveButton.PerformClick();
+                Pump(220);
+                Check("确定 applies current settings and closes the dialog",
+                    applied.Count == 3 && applied[2].DurationSeconds == 195 && form.IsDisposed);
+            }
+            finally
+            {
+                try { if (!form.IsDisposed) form.SuppressClosePromptAndClose(); } catch { }
+                try { form.Dispose(); } catch { }
+                try { Pump(80); } catch { }
+            }
+
+            var cancelApplied = new List<AppSettings>();
+            var cancelForm = new SettingsForm(
+                new AppSettings().Normalize(),
+                delegate(AppSettings draft)
+                {
+                    cancelApplied.Add(draft.Clone());
+                    return new List<string>();
+                },
+                delegate { return "当前投影模式：单屏 · 无需创建副屏计时器"; },
+                delegate { return "当前状态：未检测到演示全屏"; });
+            try
+            {
+                cancelForm.StartPosition = FormStartPosition.Manual;
+                cancelForm.Location = new Point(42, 36);
+                cancelForm.TopMost = false;
+                cancelForm.Show();
+                Pump(140);
+                ((Button)Field(cancelForm, "_cancelButton")).PerformClick();
+                Pump(160);
+                Check("取消 closes the dialog without applying", cancelApplied.Count == 0 && cancelForm.IsDisposed);
+            }
+            finally
+            {
+                try { if (!cancelForm.IsDisposed) cancelForm.SuppressClosePromptAndClose(); } catch { }
+                try { cancelForm.Dispose(); } catch { }
+                try { Pump(80); } catch { }
             }
         }
 
@@ -306,13 +437,19 @@ namespace ShadowTimer.UiSmoke
                 Check("first run opens settings automatically", settingsForm != null && settingsForm.Visible);
                 var initialErrors = (List<string>)Field(controller, "_lastHotkeyErrors");
                 Check("default hotkeys register without conflicts", initialErrors.Count == 0);
+                var defaultSettings = (AppSettings)Field(controller, "_settings");
+                Check("default hotkeys are Ctrl+F1 through Ctrl+F4",
+                    HotkeyCatalog.Format(defaultSettings.HotkeyTogglePause) == "Ctrl + F1"
+                    && HotkeyCatalog.Format(defaultSettings.HotkeyReset) == "Ctrl + F2"
+                    && HotkeyCatalog.Format(defaultSettings.HotkeyToggleVisible) == "Ctrl + F3"
+                    && HotkeyCatalog.Format(defaultSettings.HotkeyAddMinute) == "Ctrl + F4");
 
                 var originalWidth = anchor.Width;
                 var originalHeight = anchor.Height;
 
                 if (initialErrors.Count == 0)
                 {
-                    var competingF1 = TryRegister(0x70, ModNoRepeat);
+                    var competingF1 = TryRegister(0x70, ModControl | ModNoRepeat);
                     Check("F1 is actually held by the global hotkey manager", !competingF1);
                     if (competingF1) Unregister(0x70);
                 }
@@ -405,7 +542,7 @@ namespace ShadowTimer.UiSmoke
                 Check("settings.json contains the custom duration and appearance", savedJson.Contains("\"DurationSeconds\":90") && savedJson.Contains("\"FontSize\":96") && savedJson.Contains("\"OpacityPercent\":90"));
                 Check("settings.json stores background opacity and finish-message settings", savedJson.Contains("\"BackgroundOpacityPercent\":72") && savedJson.Contains("\"FinishMessageDurationSeconds\":4") && savedJson.Contains("\"FinishMessageFontSize\":72") && savedJson.Contains("\"FinishMessageTextColor\":\"#FFDD99\"") && savedJson.Contains("\"FinishMessageOutlineThickness\":1") && savedJson.Contains("请结束发言"));
 
-                var f2Released = TryRegister(0x71, ModNoRepeat);
+                var f2Released = TryRegister(0x71, ModControl | ModNoRepeat);
                 Check("F2 is released after rebinding", f2Released);
                 if (f2Released) Unregister(0x71);
                 var competingCustom = TryRegister(0x52, ModControl | ModShift | ModNoRepeat);
@@ -438,7 +575,7 @@ namespace ShadowTimer.UiSmoke
 
                 if (initialErrors.Count == 0)
                 {
-                    var released = TryRegister(0x70, ModNoRepeat);
+                    var released = TryRegister(0x70, ModControl | ModNoRepeat);
                     Check("disposing the controller releases global hotkeys", released);
                     if (released) Unregister(0x70);
                 }
@@ -955,6 +1092,15 @@ namespace ShadowTimer.UiSmoke
                 _failed++;
                 Console.WriteLine("FAIL  " + description);
             }
+        }
+
+        private static void ClearNumericInput(NumericUpDown input, Control focusTarget)
+        {
+            input.Focus();
+            Pump(40);
+            input.Text = "";
+            focusTarget.Focus();
+            Pump(80);
         }
 
         private static object Field(object target, string name)

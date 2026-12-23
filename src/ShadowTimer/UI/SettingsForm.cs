@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using ShadowTimer.Core;
@@ -13,7 +14,7 @@ namespace ShadowTimer.UI
     {
         private const int ContentX = 24;
 
-        private readonly AppSettings _original;
+        private AppSettings _original;
         private readonly Func<AppSettings, List<string>> _onApply;
         private readonly Func<string> _statusProvider;
         private readonly Func<string> _presentationStatusProvider;
@@ -22,10 +23,10 @@ namespace ShadowTimer.UI
         private readonly List<HotkeyRow> _hotkeyRows = new List<HotkeyRow>();
 
         private TabControl _tabs;
-        private NumericUpDown _minutes;
-        private NumericUpDown _seconds;
-        private NumericUpDown _fontSize;
-        private NumericUpDown _outlineThickness;
+        private FlexibleNumericUpDown _minutes;
+        private FlexibleNumericUpDown _seconds;
+        private FlexibleNumericUpDown _fontSize;
+        private FlexibleNumericUpDown _outlineThickness;
         private TrackBar _opacity;
         private Label _opacityLabel;
         private TrackBar _backgroundOpacity;
@@ -42,6 +43,8 @@ namespace ShadowTimer.UI
         private CheckBox _startWithWindowsCheck;
         private Button _saveButton;
         private Button _cancelButton;
+        private Button _applyButton;
+        private Label _footerHint;
         private Button _resetDefaultsButton;
         private Button _resetHotkeysButton;
         private TimerPreview _preview;
@@ -50,10 +53,11 @@ namespace ShadowTimer.UI
         private TextBox _finishMessageTextBox;
         private RadioButton _finishTimedRadio;
         private RadioButton _finishPersistentRadio;
-        private NumericUpDown _finishMinutes;
-        private NumericUpDown _finishSeconds;
-        private NumericUpDown _finishFontSize;
-        private NumericUpDown _finishOutlineThickness;
+        private FlexibleNumericUpDown _finishMinutes;
+        private FlexibleNumericUpDown _finishSeconds;
+        private FlexibleNumericUpDown _finishFontSize;
+        private FlexibleNumericUpDown _finishOutlineThickness;
+        private readonly List<FlexibleNumericUpDown> _numericInputs = new List<FlexibleNumericUpDown>();
         private Button _finishTextColorButton;
         private Button _finishOutlineColorButton;
         private System.Windows.Forms.Timer _statusTimer;
@@ -224,27 +228,33 @@ namespace ShadowTimer.UI
                     e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
                 }
             };
-            var footerHint = UiTheme.Label("修改会在点击“保存并应用”后立即生效", 9f, UiTheme.Muted);
-            footerHint.Location = new Point(24, 23);
+            _footerHint = UiTheme.Label("修改会在点击“确定”或“应用设置”后立即生效", 9f, UiTheme.Muted);
+            _footerHint.Location = new Point(24, 23);
             _cancelButton = UiTheme.Button("取消");
             _cancelButton.Size = new Size(88, 38);
-            _cancelButton.Location = new Point(648, 13);
+            _cancelButton.Location = new Point(524, 13);
             _cancelButton.Click += delegate { Close(); };
-            _saveButton = UiTheme.Button("保存并应用", true);
-            _saveButton.Size = new Size(136, 38);
-            _saveButton.Location = new Point(_cancelButton.Left - 12 - _saveButton.Width, 13);
-            _saveButton.Click += SaveAndApply;
+            _saveButton = UiTheme.Button("确定", true);
+            _saveButton.Size = new Size(100, 38);
+            _saveButton.Location = new Point(412, 13);
+            _saveButton.Click += delegate { ApplySettings(true); };
+            _applyButton = UiTheme.Button("应用设置");
+            _applyButton.Size = new Size(112, 38);
+            _applyButton.Location = new Point(624, 13);
+            _applyButton.Click += delegate { ApplySettings(false); };
             footer.Resize += delegate
             {
                 // Position explicitly instead of anchoring: the footer is still 200px wide
                 // when created, so its final width is only known once TableLayoutPanel
                 // gives it the row rectangle.
-                _cancelButton.Location = new Point(footer.ClientSize.Width - 24 - _cancelButton.Width, 13);
+                _applyButton.Location = new Point(footer.ClientSize.Width - 24 - _applyButton.Width, 13);
+                _cancelButton.Location = new Point(_applyButton.Left - 12 - _cancelButton.Width, 13);
                 _saveButton.Location = new Point(_cancelButton.Left - 12 - _saveButton.Width, 13);
             };
-            footer.Controls.Add(footerHint);
+            footer.Controls.Add(_footerHint);
             footer.Controls.Add(_cancelButton);
             footer.Controls.Add(_saveButton);
+            footer.Controls.Add(_applyButton);
             CancelButton = _cancelButton;
 
             var tabHost = new Panel
@@ -417,7 +427,7 @@ namespace ShadowTimer.UI
             page.Controls.Add(CreateFieldLabel("整体不透明度", ContentX + 260, 205));
             page.Controls.Add(CreateFieldLabel("背景不透明度", ContentX + 445, 205));
 
-            _fontSize = CreateNumeric(36, 220, 120, 0);
+            _fontSize = CreateNumeric(36, 220, 120, 0, delegate { return _original.FontSize; });
             _fontSize.Location = new Point(ContentX, 226);
             _fontSize.Size = new Size(78, 28);
             _fontSize.ValueChanged += OnAppearanceValueChanged;
@@ -426,7 +436,7 @@ namespace ShadowTimer.UI
             fontUnit.Location = new Point(ContentX + 84, 232);
             page.Controls.Add(fontUnit);
 
-            _outlineThickness = CreateNumeric(0, 8, 2, 1);
+            _outlineThickness = CreateNumeric(0, 8, 2, 1, delegate { return (decimal)_original.OutlineThickness; });
             _outlineThickness.DecimalPlaces = 1;
             _outlineThickness.Increment = 0.5m;
             _outlineThickness.Location = new Point(ContentX + 130, 226);
@@ -500,7 +510,7 @@ namespace ShadowTimer.UI
 
             var help = new Label
             {
-                Text = "左键拖动计时器，双击打开设置，右键打开菜单。\r\n默认 F1 开始 / 暂停，F2 重置，F3 隐藏，F4 延长 1 分钟；快捷键可在“快捷键”页修改。\r\n背景不透明度 0% 时仅显示时间文字；透明处点击穿透，需要拖动时请按住文字。",
+                Text = "左键拖动计时器，双击打开设置，右键打开菜单。\r\n默认 Ctrl+F1 开始/暂停、Ctrl+F2 重置、Ctrl+F3 隐藏、Ctrl+F4 +1 分钟；可在“快捷键”页修改。\r\n背景不透明度 0% 时仅显示时间文字；透明处点击穿透，需要拖动时请按住文字。",
                 AutoSize = false,
                 Size = new Size(388, 86),
                 Location = new Point(ContentX + 270, 316),
@@ -633,7 +643,7 @@ namespace ShadowTimer.UI
             _finishOutlineColorButton.Click += delegate { PickColor(ref _finishOutlineColor); };
             page.Controls.Add(_finishOutlineColorButton);
 
-            _finishFontSize = CreateNumeric(24, 220, 84, 0);
+            _finishFontSize = CreateNumeric(24, 220, 84, 0, delegate { return _original.FinishMessageFontSize; });
             _finishFontSize.Location = new Point(ContentX + 330, 299);
             _finishFontSize.Size = new Size(76, 28);
             _finishFontSize.ValueChanged += OnFinishStyleChanged;
@@ -642,7 +652,7 @@ namespace ShadowTimer.UI
             finishFontUnit.Location = new Point(ContentX + 412, 305);
             page.Controls.Add(finishFontUnit);
 
-            _finishOutlineThickness = CreateNumeric(0, 8, 2, 1);
+            _finishOutlineThickness = CreateNumeric(0, 8, 2, 1, delegate { return (decimal)_original.FinishMessageOutlineThickness; });
             _finishOutlineThickness.DecimalPlaces = 1;
             _finishOutlineThickness.Increment = 0.5m;
             _finishOutlineThickness.Location = new Point(ContentX + 495, 299);
@@ -740,7 +750,7 @@ namespace ShadowTimer.UI
 
         private void BuildProjectionPage(TabPage page)
         {
-            var title = UiTheme.Label("扩展屏幕自动同步", 11f, UiTheme.Ink, FontStyle.Bold);
+            var title = UiTheme.Label("扩展屏幕自动同步（实验性功能）", 11f, UiTheme.Ink, FontStyle.Bold);
             title.Location = new Point(ContentX, 10);
             page.Controls.Add(title);
 
@@ -803,7 +813,7 @@ namespace ShadowTimer.UI
 
             page.Controls.Add(CreateRule(ContentX, 162, 650));
 
-            var presentationTitle = UiTheme.Label("演示全屏自动计时", 11f, UiTheme.Ink, FontStyle.Bold);
+            var presentationTitle = UiTheme.Label("演示全屏自动计时（实验性功能）", 11f, UiTheme.Ink, FontStyle.Bold);
             presentationTitle.Location = new Point(ContentX, 172);
             page.Controls.Add(presentationTitle);
 
@@ -883,7 +893,7 @@ namespace ShadowTimer.UI
             _resetDefaultsButton.Location = new Point(ContentX, 382);
             _resetDefaultsButton.Click += ResetDefaults;
             page.Controls.Add(_resetDefaultsButton);
-            var resetHint = UiTheme.Label("仅重置本窗口中的内容，点击“保存并应用”后生效。", 8.5f, UiTheme.Muted);
+            var resetHint = UiTheme.Label("仅重置本窗口中的内容，点击“确定”或“应用设置”后生效。", 8.5f, UiTheme.Muted);
             resetHint.Location = new Point(ContentX + 194, 390);
             page.Controls.Add(resetHint);
         }
@@ -928,19 +938,6 @@ namespace ShadowTimer.UI
             AddAboutHeader(page, "开发者主页：", 260);
             AddAboutLink(page, "https://github.com/InfinityEx", 286);
             AddAboutLink(page, "https://gitee.com/InfinityEx", 320);
-
-            page.Controls.Add(new Label
-            {
-                Text = "Windows 原生桌面计时器 · 感谢使用",
-                AutoSize = false,
-                Size = new Size(650, 22),
-                Location = new Point(ContentX, 372),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Font = UiTheme.Font(8.7f),
-                ForeColor = UiTheme.Muted,
-                BackColor = Color.White,
-                UseMnemonic = false
-            });
         }
 
         private void AddAboutHeader(TabPage page, string text, int y)
@@ -1024,14 +1021,15 @@ namespace ShadowTimer.UI
             return rule;
         }
 
-        private NumericUpDown CreateNumeric(int minimum, int maximum, int value, int decimalPlaces)
+        private FlexibleNumericUpDown CreateNumeric(int minimum, int maximum, int value, int decimalPlaces, Func<decimal> blankFallback = null)
         {
-            return new NumericUpDown
+            var input = new FlexibleNumericUpDown
             {
                 Minimum = minimum,
                 Maximum = maximum,
                 Value = value,
                 DecimalPlaces = decimalPlaces,
+                BlankFallback = blankFallback ?? delegate { return 0m; },
                 ThousandsSeparator = false,
                 Font = UiTheme.Font(10f),
                 ForeColor = UiTheme.Ink,
@@ -1039,6 +1037,69 @@ namespace ShadowTimer.UI
                 BorderStyle = BorderStyle.FixedSingle,
                 TextAlign = HorizontalAlignment.Center
             };
+            _numericInputs.Add(input);
+            return input;
+        }
+
+        /// <summary>
+        /// Empty time inputs resolve to zero. Empty style inputs (font size / outline)
+        /// resolve to the last applied value because zero is not a meaningful font size.
+        /// In both cases the resolved number is written back immediately on blur/save so
+        /// the box never remains visually blank while a different value is used.
+        /// </summary>
+        private sealed class FlexibleNumericUpDown : NumericUpDown
+        {
+            public Func<decimal> BlankFallback { get; set; }
+
+            public void CommitPendingInput()
+            {
+                if (string.IsNullOrWhiteSpace(Text))
+                {
+                    ApplyBlankFallback();
+                    return;
+                }
+                ValidateEditText();
+            }
+
+            protected override void OnLeave(EventArgs e)
+            {
+                base.OnLeave(e);
+                CommitPendingInput();
+            }
+
+            protected override void OnLostFocus(EventArgs e)
+            {
+                base.OnLostFocus(e);
+                CommitPendingInput();
+            }
+
+            protected override void ValidateEditText()
+            {
+                if (string.IsNullOrWhiteSpace(Text))
+                {
+                    ApplyBlankFallback();
+                    return;
+                }
+                base.ValidateEditText();
+            }
+
+            private void ApplyBlankFallback()
+            {
+                var fallback = BlankFallback != null ? BlankFallback() : 0m;
+                if (fallback < Minimum) fallback = Minimum;
+                if (fallback > Maximum) fallback = Maximum;
+                UserEdit = false;
+                Value = fallback;
+                ChangingText = true;
+                try
+                {
+                    Text = fallback.ToString((ThousandsSeparator ? "N" : "F") + DecimalPlaces, CultureInfo.CurrentCulture);
+                }
+                finally
+                {
+                    ChangingText = false;
+                }
+            }
         }
 
         private Button CreateColorButton()
@@ -1086,6 +1147,7 @@ namespace ShadowTimer.UI
             foreach (var row in _hotkeyRows) row.SetHotkey(HotkeyCatalog.Get(settings, row.Action));
             _loading = false;
             _dirty = false;
+            if (_footerHint != null) _footerHint.Text = "修改会在点击“确定”或“应用设置”后立即生效";
             UpdateFinishControlStates();
             UpdateColorButtons();
             UpdateSummaryAndPreview();
@@ -1105,14 +1167,14 @@ namespace ShadowTimer.UI
         {
             if (_loading) return;
             UpdateSummaryAndPreview();
-            _dirty = true;
+            MarkDirty();
         }
 
         private void OnFinishStyleChanged(object sender, EventArgs e)
         {
             if (_loading) return;
             UpdateSummaryAndPreview();
-            _dirty = true;
+            MarkDirty();
         }
 
         private void OnFinishModeChanged(object sender, EventArgs e)
@@ -1120,14 +1182,14 @@ namespace ShadowTimer.UI
             UpdateFinishControlStates();
             if (_loading) return;
             UpdateSummaryAndPreview();
-            _dirty = true;
+            MarkDirty();
         }
 
         private void OnFinishTextChanged(object sender, EventArgs e)
         {
             if (_loading) return;
             UpdateSummaryAndPreview();
-            _dirty = true;
+            MarkDirty();
         }
 
         private void UpdateFinishControlStates()
@@ -1150,6 +1212,7 @@ namespace ShadowTimer.UI
         {
             if (_loading) return;
             _dirty = true;
+            if (_footerHint != null) _footerHint.Text = "有未应用的修改";
         }
 
         private int TotalSeconds()
@@ -1285,11 +1348,13 @@ namespace ShadowTimer.UI
             UpdateFinishControlStates();
             UpdateColorButtons();
             UpdateSummaryAndPreview();
-            _dirty = true;
+            MarkDirty();
         }
 
-        private void SaveAndApply(object sender, EventArgs e)
+        private void ApplySettings(bool closeAfterApply)
         {
+            foreach (var input in _numericInputs) input.CommitPendingInput();
+
             var total = TotalSeconds();
             if (total < 1)
             {
@@ -1348,9 +1413,19 @@ namespace ShadowTimer.UI
                 MessageBox.Show(this, message, "设置已应用（有提示）", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
 
-            _saved = true;
             _dirty = false;
-            Close();
+            var appliedSnapshot = draft.Normalize().Clone();
+            _original = appliedSnapshot;
+            if (closeAfterApply)
+            {
+                _saved = true;
+                Close();
+                return;
+            }
+
+            _saved = false;
+            if (_footerHint != null) _footerHint.Text = "当前设置已应用";
+            UpdateSummaryAndPreview();
         }
 
         private void RefreshProjectionStatus()

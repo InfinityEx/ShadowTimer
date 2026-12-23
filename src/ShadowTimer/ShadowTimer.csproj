@@ -10,9 +10,9 @@
     <AssemblyName>ShadowTimer</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\App.ico</ApplicationIcon>
-    <Version>1.4.0</Version>
-    <FileVersion>1.4.0.0</FileVersion>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
+    <Version>1.4.1</Version>
+    <FileVersion>1.4.1.0</FileVersion>
+    <AssemblyVersion>1.4.1.0</AssemblyVersion>
     <AssemblyTitle>ShadowTimer（影子计时器）</AssemblyTitle>
     <Product>ShadowTimer</Product>
     <Company>ShadowTimer</Company>
