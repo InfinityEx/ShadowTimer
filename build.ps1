@@ -1,10 +1,13 @@
 param(
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$SkipSigning,
+    [string]$CertificateThumbprint = '071755FE08DC7531F19ACF3F13DAACE36865D78A',
+    [string]$TimestampServer = 'http://timestamp.digicert.com'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$version = '1.2.0'
+$version = '1.3.0'
 $project = Join-Path $root 'src\ShandowTimer\ShandowTimer.csproj'
 $unitProject = Join-Path $root 'tests\ShandowTimer.Tests\ShandowTimer.Tests.csproj'
 $smokeProject = Join-Path $root 'tests\ShandowTimer.UiSmoke\ShandowTimer.UiSmoke.csproj'
@@ -47,6 +50,31 @@ try {
     Copy-Item (Join-Path $root 'src\ShandowTimer\bin\Release\net472\ShandowTimer.exe') $appDir
     Copy-Item (Join-Path $root 'src\ShandowTimer\bin\Release\net472\ShandowTimer.exe.config') $appDir
     Copy-Item (Join-Path $root 'packaging\使用说明.txt') (Join-Path $appDir '使用说明.txt')
+
+    $publishedExe = Join-Path $appDir 'ShandowTimer.exe'
+    if (-not $SkipSigning) {
+        Write-Host '== Sign ShandowTimer.exe (Authenticode, SHA-256, RFC 3161 timestamp) ==' -ForegroundColor Cyan
+        $signingCert = Get-ChildItem "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
+        if (-not $signingCert -or -not $signingCert.HasPrivateKey) {
+            throw "找不到带私钥的代码签名证书 $CertificateThumbprint。请安装证书，或显式使用 -SkipSigning 生成未签名构建。"
+        }
+
+        & Set-AuthenticodeSignature -LiteralPath $publishedExe -Certificate $signingCert -HashAlgorithm SHA256 -TimestampServer $TimestampServer -ErrorAction Stop | Out-Null
+        $verify = Get-AuthenticodeSignature -LiteralPath $publishedExe -ErrorAction Stop
+        if (-not $verify -or $verify.Status -ne 'Valid') {
+            throw "Authenticode 签名校验失败：$($verify.Status) $($verify.StatusMessage)"
+        }
+        if (-not $verify.SignerCertificate -or $verify.SignerCertificate.Thumbprint -ne $signingCert.Thumbprint) {
+            throw '签名者证书指纹与指定证书不一致。'
+        }
+        if ($TimestampServer -and -not $verify.TimeStamperCertificate) {
+            throw "签名已生成，但未取得时间戳（$TimestampServer）。"
+        }
+        Write-Host ("Signed: {0} | status={1} | signer={2} | thumbprint={3} | timestamp={4}" -f $publishedExe, $verify.Status, $verify.SignerCertificate.Subject, $verify.SignerCertificate.Thumbprint, $(if ($verify.TimeStamperCertificate) { $verify.TimeStamperCertificate.Subject } else { '(none)' })) -ForegroundColor Green
+    }
+    else {
+        Write-Warning '跳过 Authenticode 签名（-SkipSigning）；该发布包不可作为已签名版本交付。'
+    }
 
     Write-Host '== Create zip package ==' -ForegroundColor Cyan
     if (Test-Path -LiteralPath $zipPath) {
