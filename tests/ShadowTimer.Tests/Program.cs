@@ -17,9 +17,16 @@ namespace ShadowTimer.Tests
         private static int _failed;
 
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+            if (args != null && args.Length > 0 && args[0] == "--detect-presentation")
+            {
+                var snapshot = FullscreenPresentationDetector.Detect();
+                Console.WriteLine((snapshot.IsKnown ? "known" : "unknown") + "|" + (snapshot.IsActive ? "active" : "inactive") + "|" + snapshot.ProcessName + "|" + snapshot.ApplicationName + "|" + snapshot.WindowTitle);
+                return 0;
+            }
 
             Test("Time formatting supports minutes and hours", delegate
             {
@@ -201,6 +208,7 @@ namespace ShadowTimer.Tests
                         FinishMessageFontSize = 76,
                         TopMost = false,
                         AutoMirrorInExtended = false,
+                        AutoStartInPresentationFullscreen = false,
                         StartWithWindows = false,
                         AnchorDeviceName = @"\\.\DISPLAY1",
                         AnchorOffsetX = 777,
@@ -228,6 +236,7 @@ namespace ShadowTimer.Tests
                     Equal(76, loaded.FinishMessageFontSize);
                     False(loaded.TopMost, "TopMost should round-trip.");
                     False(loaded.AutoMirrorInExtended, "Auto mirror should round-trip.");
+                    False(loaded.AutoStartInPresentationFullscreen, "Presentation fullscreen auto-timing should round-trip.");
                     Equal("Ctrl + Alt + 空格", HotkeyCatalog.Format(loaded.HotkeyTogglePause));
                     Equal("Ctrl + Shift + R", HotkeyCatalog.Format(loaded.HotkeyReset));
                     Equal("F3", HotkeyCatalog.Format(loaded.HotkeyToggleVisible));
@@ -542,6 +551,94 @@ namespace ShadowTimer.Tests
                 }
             });
 
+            Test("Presentation app matching covers PowerPoint, WPS Presentation and LibreOffice only", delegate
+            {
+                True(PresentationApplications.IsSupported("POWERPNT.EXE"));
+                True(PresentationApplications.IsSupported("wpp.exe"));
+                Equal("WPS 演示", PresentationApplications.GetDisplayName("WPP"));
+                Equal("Microsoft PowerPoint", PresentationApplications.GetDisplayName("powerpnt"));
+                True(PresentationApplications.IsSupported("soffice.bin"));
+                True(PresentationApplications.IsSupported("soffice.exe"));
+                Equal("LibreOffice Impress", PresentationApplications.GetDisplayName("soffice.bin"));
+                Equal("powerpnt", PresentationApplications.NormalizeProcessName(@"C:\Program Files\Microsoft Office\POWERPNT.EXE"));
+                Equal("soffice.bin", PresentationApplications.NormalizeProcessName(@"C:\Program Files\LibreOffice\program\soffice.bin"));
+                False(PresentationApplications.IsSupported("wps.exe"), "WPS Writer (wps.exe) must not be mistaken for WPS Presentation (wpp.exe).");
+                False(PresentationApplications.IsSupported("chrome.exe"));
+                False(PresentationApplications.IsSupported(""));
+                False(PresentationApplications.IsSupported(null));
+            });
+
+            Test("Fullscreen classifier requires a supported, visible, non-minimized full-monitor window", delegate
+            {
+                var primary = new Rectangle(0, 0, 1920, 1080);
+                var secondary = new Rectangle(1920, 0, 1280, 720);
+                Func<PresentationWindowCandidate> valid = delegate
+                {
+                    return new PresentationWindowCandidate
+                    {
+                        ProcessName = "POWERPNT.EXE",
+                        Bounds = primary,
+                        MonitorBounds = primary,
+                        IsVisible = true
+                    };
+                };
+                var active = FullscreenPresentationDetector.Classify(new[] { valid() });
+                True(active.IsKnown && active.IsActive, "A supported full-monitor window should be active.");
+                Equal("Microsoft PowerPoint", active.ApplicationName);
+                Equal("powerpnt", active.ProcessName);
+
+                var maximized = valid();
+                maximized.Bounds = new Rectangle(0, 0, 1920, 1040);
+                False(FullscreenPresentationDetector.Classify(new[] { maximized }).IsActive, "A taskbar-respecting maximized window is not fullscreen.");
+
+                var browser = valid();
+                browser.ProcessName = "chrome.exe";
+                False(FullscreenPresentationDetector.Classify(new[] { browser }).IsActive, "Other apps' fullscreen windows must be ignored.");
+
+                var own = valid();
+                own.IsOwnProcess = true;
+                False(FullscreenPresentationDetector.Classify(new[] { own }).IsActive, "Our own timer window must be ignored.");
+                own.IsOwnProcess = false;
+                own.ProcessId = 42;
+                False(FullscreenPresentationDetector.Classify(new[] { own }, 42).IsActive, "Same-process test windows must be ignored.");
+
+                foreach (var variant in new[] { "minimized", "cloaked", "invisible" })
+                {
+                    var hidden = valid();
+                    if (variant == "minimized") hidden.IsMinimized = true;
+                    if (variant == "cloaked") hidden.IsCloaked = true;
+                    if (variant == "invisible") hidden.IsVisible = false;
+                    False(FullscreenPresentationDetector.Classify(new[] { hidden }).IsActive, "Hidden window variant should not trigger: " + variant);
+                }
+
+                var wpp = valid();
+                wpp.ProcessName = "wpp.exe";
+                wpp.WindowTitle = "演示文稿1 - WPS 演示";
+                var wpsActive = FullscreenPresentationDetector.Classify(new[]
+                {
+                    new PresentationWindowCandidate { ProcessName = "notepad.exe", Bounds = primary, MonitorBounds = primary },
+                    wpp
+                });
+                True(wpsActive.IsActive, "Presence of a fullscreen supported presentation window is enough even when other windows exist.");
+                Equal("WPS 演示", wpsActive.ApplicationName);
+
+                var onSecondary = valid();
+                onSecondary.Bounds = secondary;
+                onSecondary.MonitorBounds = secondary;
+                True(FullscreenPresentationDetector.Classify(new[] { onSecondary }).IsActive, "A fullscreen slideshow on any monitor should count.");
+
+                var slightlyLarger = valid();
+                slightlyLarger.Bounds = new Rectangle(-2, -2, 1924, 1084);
+                True(FullscreenPresentationDetector.Classify(new[] { slightlyLarger }).IsActive, "A 2px overscan/border tolerance is allowed.");
+
+                var tooNarrow = valid();
+                tooNarrow.Bounds = new Rectangle(3, 0, 1917, 1080);
+                False(FullscreenPresentationDetector.Classify(new[] { tooNarrow }).IsActive, "Windows that leave several pixels uncovered are not fullscreen.");
+
+                False(FullscreenPresentationSnapshot.Unknown().IsKnown, "Unknown snapshots must be marked unknown.");
+                False(FullscreenPresentationSnapshot.Inactive().IsActive);
+            });
+
             Test("Windows display topology API returns a recognized current mode", delegate
             {
                 var snapshot = DisplayTopologyService.Query();
@@ -571,12 +668,12 @@ namespace ShadowTimer.Tests
             }
         }
 
-        private static void True(bool value, string message)
+        private static void True(bool value, string message = "Expected true.")
         {
             if (!value) throw new Exception(message);
         }
 
-        private static void False(bool value, string message)
+        private static void False(bool value, string message = "Expected false.")
         {
             if (value) throw new Exception(message);
         }

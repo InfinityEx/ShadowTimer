@@ -20,6 +20,7 @@ namespace ShadowTimer.UI
         private readonly SettingsStore _store;
         private readonly Func<DisplayTopologySnapshot> _topologyProbe;
         private readonly Func<IReadOnlyList<DisplayInfo>> _screensProvider;
+        private readonly Func<FullscreenPresentationSnapshot> _presentationProbe;
         private readonly AppSettings _settings;
         private readonly TimerEngine _engine;
         private readonly TimerForm _anchor;
@@ -49,6 +50,9 @@ namespace ShadowTimer.UI
         private string _lastText = "";
         private TimerPhase _lastPhase = (TimerPhase)(-1);
         private bool _lastFinishMessageVisible;
+        private bool _presentationFullscreen;
+        private long _lastPresentationPollTimestamp;
+        private FullscreenPresentationSnapshot _lastPresentationSnapshot = FullscreenPresentationSnapshot.Inactive();
         private bool _timerVisible = true;
         private bool _started;
         private bool _disposed;
@@ -61,15 +65,16 @@ namespace ShadowTimer.UI
         }
 
         public AppController(string dataDirectory, bool openSettingsOnStart)
-            : this(dataDirectory, openSettingsOnStart, DisplayTopologyService.Query, DisplayInfo.FromActualScreens)
+            : this(dataDirectory, openSettingsOnStart, DisplayTopologyService.Query, DisplayInfo.FromActualScreens, FullscreenPresentationDetector.Detect)
         {
         }
 
         internal AppController(
             string dataDirectory,
             Func<DisplayTopologySnapshot> topologyProbe,
-            Func<IReadOnlyList<DisplayInfo>> screensProvider)
-            : this(dataDirectory, false, topologyProbe, screensProvider)
+            Func<IReadOnlyList<DisplayInfo>> screensProvider,
+            Func<FullscreenPresentationSnapshot> presentationProbe = null)
+            : this(dataDirectory, false, topologyProbe, screensProvider, presentationProbe)
         {
         }
 
@@ -77,10 +82,12 @@ namespace ShadowTimer.UI
             string dataDirectory,
             bool openSettingsOnStart,
             Func<DisplayTopologySnapshot> topologyProbe,
-            Func<IReadOnlyList<DisplayInfo>> screensProvider)
+            Func<IReadOnlyList<DisplayInfo>> screensProvider,
+            Func<FullscreenPresentationSnapshot> presentationProbe)
         {
             _topologyProbe = topologyProbe ?? throw new ArgumentNullException("topologyProbe");
             _screensProvider = screensProvider ?? throw new ArgumentNullException("screensProvider");
+            _presentationProbe = presentationProbe ?? FullscreenPresentationDetector.Detect;
             _store = new SettingsStore(dataDirectory);
             bool firstRun;
             _settings = _store.Load(out firstRun).Normalize();
@@ -192,6 +199,7 @@ namespace ShadowTimer.UI
             }
 
             _uiTimer.Start();
+            PollPresentationFullscreen(true);
             _startupTimer.Start();
         }
 
@@ -263,6 +271,7 @@ namespace ShadowTimer.UI
             _engine.Poll();
             UpdateTimerUi(false);
             RefreshTopology(false, true);
+            PollPresentationFullscreen(false);
         }
 
         private void UpdateTimerUi(bool force)
@@ -466,6 +475,7 @@ namespace ShadowTimer.UI
             target.FinishMessageFontSize = source.FinishMessageFontSize;
             target.TopMost = source.TopMost;
             target.AutoMirrorInExtended = source.AutoMirrorInExtended;
+            target.AutoStartInPresentationFullscreen = source.AutoStartInPresentationFullscreen;
             target.StartWithWindows = source.StartWithWindows;
             target.AnchorDeviceName = source.AnchorDeviceName;
             target.AnchorOffsetX = source.AnchorOffsetX;
@@ -499,7 +509,7 @@ namespace ShadowTimer.UI
                 return;
             }
 
-            _settingsForm = new SettingsForm(_settings.Clone(), ApplySettings, GetDisplayStatusText);
+            _settingsForm = new SettingsForm(_settings.Clone(), ApplySettings, GetDisplayStatusText, GetPresentationStatusText);
             _settingsForm.FormClosed += delegate
             {
                 _settingsForm = null;
@@ -556,6 +566,68 @@ namespace ShadowTimer.UI
                 _topology = next;
                 if (reconcile) ReconcileTopology();
             }
+        }
+
+        /// <summary>
+        /// Samples whether a supported presentation app currently has a fullscreen
+        /// slideshow window. The feature acts only on transitions: entering fullscreen
+        /// starts/resumes a non-running timer, and leaving fullscreen pauses a running
+        /// timer. A manual reset/pause while still fullscreen is never undone until the
+        /// next fullscreen entry, so the user remains in control.
+        /// </summary>
+        private void PollPresentationFullscreen(bool force)
+        {
+            if (_exiting || _disposed) return;
+            var now = Stopwatch.GetTimestamp();
+            var interval = (long)(Stopwatch.Frequency * 0.35);
+            if (!force && _lastPresentationPollTimestamp != 0 && now - _lastPresentationPollTimestamp < interval) return;
+            _lastPresentationPollTimestamp = now;
+
+            FullscreenPresentationSnapshot snapshot;
+            try
+            {
+                snapshot = _presentationProbe();
+            }
+            catch
+            {
+                snapshot = null;
+            }
+            if (snapshot == null || !snapshot.IsKnown) return;
+
+            var changed = snapshot.IsActive != _presentationFullscreen;
+            _presentationFullscreen = snapshot.IsActive;
+            _lastPresentationSnapshot = snapshot;
+            if (!_settings.AutoStartInPresentationFullscreen || !changed) return;
+
+            if (snapshot.IsActive)
+            {
+                if (_engine.Phase != TimerPhase.Running)
+                {
+                    _engine.ToggleStartPause();
+                    UpdateTimerUi(true);
+                }
+            }
+            else if (_engine.Phase == TimerPhase.Running)
+            {
+                _engine.Pause();
+                UpdateTimerUi(true);
+            }
+        }
+
+        private string GetPresentationStatusText()
+        {
+            var activeApp = _lastPresentationSnapshot != null && _lastPresentationSnapshot.IsActive
+                ? _lastPresentationSnapshot.ApplicationName
+                : "";
+            if (!_settings.AutoStartInPresentationFullscreen)
+            {
+                return string.IsNullOrEmpty(activeApp)
+                    ? "演示全屏自动计时：已关闭"
+                    : "演示全屏自动计时：已关闭（当前检测到 " + activeApp + " 全屏）";
+            }
+            return string.IsNullOrEmpty(activeApp)
+                ? "当前状态：未检测到演示全屏"
+                : "当前状态：检测到 " + activeApp + " 全屏";
         }
 
         private IReadOnlyList<DisplayInfo> Screens()

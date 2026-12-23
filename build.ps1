@@ -7,7 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$version = '1.3.1'
+$version = '1.4.0'
 $project = Join-Path $root 'src\ShadowTimer\ShadowTimer.csproj'
 $unitProject = Join-Path $root 'tests\ShadowTimer.Tests\ShadowTimer.Tests.csproj'
 $smokeProject = Join-Path $root 'tests\ShadowTimer.UiSmoke\ShadowTimer.UiSmoke.csproj'

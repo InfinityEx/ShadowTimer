@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -15,6 +16,7 @@ namespace ShadowTimer.UI
         private readonly AppSettings _original;
         private readonly Func<AppSettings, List<string>> _onApply;
         private readonly Func<string> _statusProvider;
+        private readonly Func<string> _presentationStatusProvider;
         private readonly int[] _presetSeconds = { 300, 600, 900, 1500 };
         private readonly List<Button> _presetButtons = new List<Button>();
         private readonly List<HotkeyRow> _hotkeyRows = new List<HotkeyRow>();
@@ -30,11 +32,13 @@ namespace ShadowTimer.UI
         private Label _backgroundOpacityLabel;
         private Label _durationSummary;
         private Label _projectionStatus;
+        private Label _presentationStatus;
         private Button _backgroundButton;
         private Button _textColorButton;
         private Button _outlineColorButton;
         private CheckBox _topMostCheck;
         private CheckBox _autoMirrorCheck;
+        private CheckBox _autoStartPresentationCheck;
         private CheckBox _startWithWindowsCheck;
         private Button _saveButton;
         private Button _cancelButton;
@@ -66,11 +70,16 @@ namespace ShadowTimer.UI
         private bool _saved;
         private bool _suppressClosePrompt;
 
-        public SettingsForm(AppSettings initial, Func<AppSettings, List<string>> onApply, Func<string> statusProvider)
+        public SettingsForm(
+            AppSettings initial,
+            Func<AppSettings, List<string>> onApply,
+            Func<string> statusProvider,
+            Func<string> presentationStatusProvider = null)
         {
             _original = (initial ?? new AppSettings()).Normalize().Clone();
             _onApply = onApply;
             _statusProvider = statusProvider;
+            _presentationStatusProvider = presentationStatusProvider;
 
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -250,7 +259,7 @@ namespace ShadowTimer.UI
                 Font = UiTheme.Font(10f, FontStyle.Bold),
                 DrawMode = TabDrawMode.OwnerDrawFixed,
                 SizeMode = TabSizeMode.Fixed,
-                ItemSize = new Size(166, 40),
+                ItemSize = new Size(136, 40),
                 Padding = new Point(0, 0),
                 ShowToolTips = false
             };
@@ -259,16 +268,19 @@ namespace ShadowTimer.UI
             var appearancePage = CreatePage("计时与外观");
             var finishPage = CreatePage("结束提示");
             var hotkeyPage = CreatePage("快捷键");
-            var projectionPage = CreatePage("投影与启动");
+            var projectionPage = CreatePage("投影与自动化");
+            var aboutPage = CreatePage("关于");
             _tabs.TabPages.Add(appearancePage);
             _tabs.TabPages.Add(finishPage);
             _tabs.TabPages.Add(hotkeyPage);
             _tabs.TabPages.Add(projectionPage);
+            _tabs.TabPages.Add(aboutPage);
 
             BuildAppearancePage(appearancePage);
             BuildFinishPage(finishPage);
             BuildHotkeyPage(hotkeyPage);
             BuildProjectionPage(projectionPage);
+            BuildAboutPage(aboutPage);
 
             tabHost.Controls.Add(_tabs);
 
@@ -729,7 +741,7 @@ namespace ShadowTimer.UI
         private void BuildProjectionPage(TabPage page)
         {
             var title = UiTheme.Label("扩展屏幕自动同步", 11f, UiTheme.Ink, FontStyle.Bold);
-            title.Location = new Point(ContentX, 16);
+            title.Location = new Point(ContentX, 10);
             page.Controls.Add(title);
 
             _autoMirrorCheck = new CheckBox
@@ -739,7 +751,7 @@ namespace ShadowTimer.UI
                 Font = UiTheme.Font(9.5f, FontStyle.Bold),
                 ForeColor = UiTheme.Ink,
                 BackColor = Color.White,
-                Location = new Point(ContentX - 3, 42),
+                Location = new Point(ContentX - 3, 32),
                 UseVisualStyleBackColor = false
             };
             _autoMirrorCheck.CheckedChanged += delegate { MarkDirty(); };
@@ -747,11 +759,11 @@ namespace ShadowTimer.UI
 
             var explanation = new Label
             {
-                Text = "扩展模式：除主计时器所在屏幕外，其余每个活动屏幕都会在相同的桌面位置显示一个只读计时器。副屏计时器点击穿透，不会拦截鼠标。\r\n复制 / 单屏模式：自动销毁副屏计时器，主计时器保持原位。切换后约 1 秒内自动更新，无需重启。",
+                Text = "扩展模式：其余每个活动屏幕显示同样式的只读计时器，点击穿透。\r\n复制 / 单屏模式：自动销毁副屏计时器，主计时器保持原位；约 1 秒内更新。",
                 AutoSize = false,
-                Size = new Size(650, 58),
-                Location = new Point(ContentX, 76),
-                Font = UiTheme.Font(9f),
+                Size = new Size(650, 36),
+                Location = new Point(ContentX, 56),
+                Font = UiTheme.Font(8.8f),
                 ForeColor = UiTheme.InkSoft,
                 BackColor = Color.White,
                 UseMnemonic = false
@@ -760,39 +772,93 @@ namespace ShadowTimer.UI
 
             var statusPanel = new Panel
             {
-                Location = new Point(ContentX, 146),
-                Size = new Size(650, 44),
+                Location = new Point(ContentX, 96),
+                Size = new Size(650, 32),
                 BackColor = Color.FromArgb(229, 248, 245)
             };
             var dot = new Panel
             {
-                Location = new Point(14, 17),
+                Location = new Point(14, 11),
                 Size = new Size(10, 10),
                 BackColor = UiTheme.Accent
             };
             statusPanel.Controls.Add(dot);
-            _projectionStatus = UiTheme.Label("", 9.4f, UiTheme.AccentDark, FontStyle.Bold);
-            _projectionStatus.Location = new Point(34, 12);
+            _projectionStatus = UiTheme.Label("", 9.2f, UiTheme.AccentDark, FontStyle.Bold);
+            _projectionStatus.Location = new Point(34, 7);
             statusPanel.Controls.Add(_projectionStatus);
             page.Controls.Add(statusPanel);
 
             var placementNote = new Label
             {
-                Text = "位置说明：副屏计时器与主计时器在各自屏幕工作区的左、上偏移一致；若屏幕较小，会自动限制在可见区域内，避免计时器跑到屏幕外。",
+                Text = "位置说明：副屏与主计时器在各自屏幕工作区采用同一左、上偏移；屏幕较小时自动夹紧到可见区域。",
                 AutoSize = false,
-                Size = new Size(650, 38),
-                Location = new Point(ContentX, 202),
-                Font = UiTheme.Font(8.7f),
+                Size = new Size(650, 22),
+                Location = new Point(ContentX, 134),
+                Font = UiTheme.Font(8.5f),
                 ForeColor = UiTheme.Muted,
                 BackColor = Color.White,
                 UseMnemonic = false
             };
             page.Controls.Add(placementNote);
 
-            page.Controls.Add(CreateRule(ContentX, 248, 650));
+            page.Controls.Add(CreateRule(ContentX, 162, 650));
+
+            var presentationTitle = UiTheme.Label("演示全屏自动计时", 11f, UiTheme.Ink, FontStyle.Bold);
+            presentationTitle.Location = new Point(ContentX, 172);
+            page.Controls.Add(presentationTitle);
+
+            _autoStartPresentationCheck = new CheckBox
+            {
+                Text = "演示软件进入全屏时自动开始计时，退出全屏时自动暂停",
+                AutoSize = true,
+                Font = UiTheme.Font(9.5f, FontStyle.Bold),
+                ForeColor = UiTheme.Ink,
+                BackColor = Color.White,
+                Location = new Point(ContentX - 3, 194),
+                UseVisualStyleBackColor = false
+            };
+            _autoStartPresentationCheck.CheckedChanged += delegate
+            {
+                MarkDirty();
+                RefreshProjectionStatus();
+            };
+            page.Controls.Add(_autoStartPresentationCheck);
+
+            var presentationHint = new Label
+            {
+                Text = "支持 Microsoft PowerPoint、WPS 演示、LibreOffice Impress。暂停中会继续倒计时；退出全屏时自动暂停；手动重置或暂停后不会自动重复触发。",
+                AutoSize = false,
+                Size = new Size(650, 34),
+                Location = new Point(ContentX, 220),
+                Font = UiTheme.Font(8.6f),
+                ForeColor = UiTheme.InkSoft,
+                BackColor = Color.White,
+                UseMnemonic = false
+            };
+            page.Controls.Add(presentationHint);
+
+            var presentationStatusPanel = new Panel
+            {
+                Location = new Point(ContentX, 258),
+                Size = new Size(650, 32),
+                BackColor = Color.FromArgb(229, 248, 245)
+            };
+            var presentationDot = new Panel
+            {
+                Location = new Point(14, 11),
+                Size = new Size(10, 10),
+                BackColor = UiTheme.Accent
+            };
+            presentationStatusPanel.Controls.Add(presentationDot);
+            _presentationStatus = UiTheme.Label("", 9.2f, UiTheme.AccentDark, FontStyle.Bold);
+            _presentationStatus.Location = new Point(34, 7);
+            presentationStatusPanel.Controls.Add(_presentationStatus);
+            page.Controls.Add(presentationStatusPanel);
+
+            page.Controls.Add(CreateRule(ContentX, 298, 650));
 
             var systemTitle = UiTheme.Label("系统与启动", 11f, UiTheme.Ink, FontStyle.Bold);
-            systemTitle.Location = new Point(ContentX, 262);
+            systemTitle.Location = new Point(ContentX, 308);
             page.Controls.Add(systemTitle);
 
             _startWithWindowsCheck = new CheckBox
@@ -802,24 +868,147 @@ namespace ShadowTimer.UI
                 Font = UiTheme.Font(9.5f),
                 ForeColor = UiTheme.Ink,
                 BackColor = Color.White,
-                Location = new Point(ContentX - 3, 290),
+                Location = new Point(ContentX - 3, 330),
                 UseVisualStyleBackColor = false
             };
             _startWithWindowsCheck.CheckedChanged += delegate { MarkDirty(); };
             page.Controls.Add(_startWithWindowsCheck);
 
-            var trayNote = UiTheme.Label("关闭设置窗口或隐藏计时器都不会退出程序，计时器会继续驻留系统托盘。", 8.8f, UiTheme.Muted);
-            trayNote.Location = new Point(ContentX, 326);
+            var trayNote = UiTheme.Label("关闭设置窗口或隐藏计时器都不会退出程序，计时器会继续驻留系统托盘。", 8.5f, UiTheme.Muted);
+            trayNote.Location = new Point(ContentX, 356);
             page.Controls.Add(trayNote);
 
             _resetDefaultsButton = UiTheme.Button("恢复全部默认设置");
-            _resetDefaultsButton.Size = new Size(180, 34);
-            _resetDefaultsButton.Location = new Point(ContentX, 368);
+            _resetDefaultsButton.Size = new Size(180, 32);
+            _resetDefaultsButton.Location = new Point(ContentX, 382);
             _resetDefaultsButton.Click += ResetDefaults;
             page.Controls.Add(_resetDefaultsButton);
-            var resetHint = UiTheme.Label("仅重置本窗口中的内容，点击“保存并应用”后生效。", 8.8f, UiTheme.Muted);
-            resetHint.Location = new Point(ContentX + 194, 378);
+            var resetHint = UiTheme.Label("仅重置本窗口中的内容，点击“保存并应用”后生效。", 8.5f, UiTheme.Muted);
+            resetHint.Location = new Point(ContentX + 194, 390);
             page.Controls.Add(resetHint);
+        }
+
+        private void BuildAboutPage(TabPage page)
+        {
+            page.Controls.Add(new Label
+            {
+                Text = "影子计时器  ShadowTimer",
+                AutoSize = false,
+                Size = new Size(650, 42),
+                Location = new Point(ContentX, 22),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.Font(19f, FontStyle.Bold),
+                ForeColor = UiTheme.Ink,
+                BackColor = Color.White,
+                UseMnemonic = false
+            });
+
+            var assemblyVersion = typeof(SettingsForm).Assembly.GetName().Version;
+            var version = assemblyVersion == null
+                ? ""
+                : assemblyVersion.Major + "." + assemblyVersion.Minor + "." + assemblyVersion.Build;
+            page.Controls.Add(new Label
+            {
+                Text = "版本 " + version,
+                AutoSize = false,
+                Size = new Size(650, 22),
+                Location = new Point(ContentX, 66),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.Font(9f),
+                ForeColor = UiTheme.Muted,
+                BackColor = Color.White,
+                UseMnemonic = false
+            });
+
+            page.Controls.Add(CreateRule(ContentX, 96, 650));
+            AddAboutHeader(page, "开发：", 120);
+            AddAboutValue(page, "InfinityEx @ DeepSeekHarness", 142, 12f);
+            AddAboutHeader(page, "开发使用模型：", 190);
+            AddAboutValue(page, "DeepSeek V4.1 Flash-1214", 212, 11.5f);
+            AddAboutHeader(page, "开发者主页：", 260);
+            AddAboutLink(page, "https://github.com/InfinityEx", 286);
+            AddAboutLink(page, "https://gitee.com/InfinityEx", 320);
+
+            page.Controls.Add(new Label
+            {
+                Text = "Windows 原生桌面计时器 · 感谢使用",
+                AutoSize = false,
+                Size = new Size(650, 22),
+                Location = new Point(ContentX, 372),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.Font(8.7f),
+                ForeColor = UiTheme.Muted,
+                BackColor = Color.White,
+                UseMnemonic = false
+            });
+        }
+
+        private void AddAboutHeader(TabPage page, string text, int y)
+        {
+            page.Controls.Add(new Label
+            {
+                Text = text,
+                AutoSize = false,
+                Size = new Size(650, 22),
+                Location = new Point(ContentX, y),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.Font(8.9f, FontStyle.Bold),
+                ForeColor = UiTheme.Muted,
+                BackColor = Color.White,
+                UseMnemonic = false
+            });
+        }
+
+        private void AddAboutValue(TabPage page, string text, int y, float fontSize)
+        {
+            page.Controls.Add(new Label
+            {
+                Text = text,
+                AutoSize = false,
+                Size = new Size(650, 30),
+                Location = new Point(ContentX, y),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.Font(fontSize, FontStyle.Bold),
+                ForeColor = UiTheme.Ink,
+                BackColor = Color.White,
+                UseMnemonic = false
+            });
+        }
+
+        private void AddAboutLink(TabPage page, string url, int y)
+        {
+            var link = new LinkLabel
+            {
+                Text = url,
+                AutoSize = false,
+                Size = new Size(650, 28),
+                Location = new Point(ContentX, y),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UiTheme.Font(10f),
+                LinkColor = UiTheme.AccentDark,
+                ActiveLinkColor = UiTheme.Accent,
+                VisitedLinkColor = UiTheme.AccentDark,
+                BackColor = Color.White,
+                LinkArea = new LinkArea(0, url.Length),
+                UseMnemonic = false,
+                TabStop = true
+            };
+            link.LinkClicked += OpenDeveloperLink;
+            page.Controls.Add(link);
+        }
+
+        private void OpenDeveloperLink(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            var link = sender as LinkLabel;
+            if (link == null) return;
+            try
+            {
+                Process.Start(link.Text);
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(this, "无法打开链接：" + link.Text + "\r\n" + exception.Message, "ShadowTimer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private static Label CreateFieldLabel(string text, int x, int y)
@@ -892,6 +1081,7 @@ namespace ShadowTimer.UI
             _finishOutlineThickness.Value = Math.Max(_finishOutlineThickness.Minimum, Math.Min(_finishOutlineThickness.Maximum, (decimal)settings.FinishMessageOutlineThickness));
             _topMostCheck.Checked = settings.TopMost;
             _autoMirrorCheck.Checked = settings.AutoMirrorInExtended;
+            _autoStartPresentationCheck.Checked = settings.AutoStartInPresentationFullscreen;
             _startWithWindowsCheck.Checked = settings.StartWithWindows;
             foreach (var row in _hotkeyRows) row.SetHotkey(HotkeyCatalog.Get(settings, row.Action));
             _loading = false;
@@ -1053,6 +1243,7 @@ namespace ShadowTimer.UI
                 FinishMessageFontSize = (int)_finishFontSize.Value,
                 TopMost = _topMostCheck.Checked,
                 AutoMirrorInExtended = _autoMirrorCheck.Checked,
+                AutoStartInPresentationFullscreen = _autoStartPresentationCheck.Checked,
                 StartWithWindows = _startWithWindowsCheck.Checked,
                 AnchorDeviceName = _original.AnchorDeviceName,
                 AnchorOffsetX = _original.AnchorOffsetX,
@@ -1087,6 +1278,7 @@ namespace ShadowTimer.UI
             _finishOutlineThickness.Value = 2.0m;
             _topMostCheck.Checked = true;
             _autoMirrorCheck.Checked = true;
+            _autoStartPresentationCheck.Checked = true;
             _startWithWindowsCheck.Checked = false;
             foreach (var row in _hotkeyRows) row.SetHotkey(HotkeyCatalog.Default(row.Action));
             _loading = false;
@@ -1163,15 +1355,31 @@ namespace ShadowTimer.UI
 
         private void RefreshProjectionStatus()
         {
-            if (_statusProvider == null || _projectionStatus == null || _projectionStatus.IsDisposed) return;
-            try
+            if (_projectionStatus != null && !_projectionStatus.IsDisposed && _statusProvider != null)
             {
-                _projectionStatus.Text = _statusProvider();
+                try
+                {
+                    _projectionStatus.Text = _statusProvider();
+                }
+                catch
+                {
+                    _projectionStatus.Text = "当前投影模式：读取失败";
+                }
             }
-            catch
+
+            if (_presentationStatus == null || _presentationStatus.IsDisposed) return;
+            if (_presentationStatusProvider != null)
             {
-                _projectionStatus.Text = "当前投影模式：读取失败";
+                try
+                {
+                    _presentationStatus.Text = _presentationStatusProvider();
+                    return;
+                }
+                catch
+                {
+                }
             }
+            _presentationStatus.Text = _autoStartPresentationCheck.Checked ? "当前状态：未检测到演示全屏" : "演示全屏自动计时：已关闭";
         }
 
         private sealed class HotkeyRow : Panel

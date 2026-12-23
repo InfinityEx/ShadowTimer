@@ -44,6 +44,7 @@ namespace ShadowTimer.Core
         public int FinishMessageFontSize { get; set; } = 84;
         public bool TopMost { get; set; } = true;
         public bool AutoMirrorInExtended { get; set; } = true;
+        public bool AutoStartInPresentationFullscreen { get; set; } = true;
         public bool StartWithWindows { get; set; }
         public string AnchorDeviceName { get; set; } = "";
         public int AnchorOffsetX { get; set; } = -1;
@@ -105,6 +106,7 @@ namespace ShadowTimer.Core
                 FinishMessageFontSize = FinishMessageFontSize,
                 TopMost = TopMost,
                 AutoMirrorInExtended = AutoMirrorInExtended,
+                AutoStartInPresentationFullscreen = AutoStartInPresentationFullscreen,
                 StartWithWindows = StartWithWindows,
                 AnchorDeviceName = AnchorDeviceName,
                 AnchorOffsetX = AnchorOffsetX,

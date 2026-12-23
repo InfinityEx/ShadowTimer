@@ -55,6 +55,7 @@ namespace ShadowTimer.UiSmoke
                 RunControllerSmoke();
                 RunSimulatedProjectionSmoke();
                 RunFirstRunChoiceControllerSmoke();
+                RunPresentationAutoSmoke();
             }
             catch (Exception exception)
             {
@@ -131,7 +132,8 @@ namespace ShadowTimer.UiSmoke
             var form = new SettingsForm(
                 new AppSettings().Normalize(),
                 delegate { return new List<string>(); },
-                delegate { return "当前投影模式：单屏 · 无需创建副屏计时器"; });
+                delegate { return "当前投影模式：单屏 · 无需创建副屏计时器"; },
+                delegate { return "当前状态：未检测到演示全屏"; });
             try
             {
                 form.StartPosition = FormStartPosition.Manual;
@@ -153,7 +155,17 @@ namespace ShadowTimer.UiSmoke
                 tabs.SelectedIndex = 3;
                 Pump(180);
                 Capture(form, Path.Combine(_outputDirectory, "settings-projection.png"));
-                Check("settings tabs render without error", tabs.TabPages.Count == 4);
+                tabs.SelectedIndex = 4;
+                Pump(180);
+                Capture(form, Path.Combine(_outputDirectory, "settings-about.png"));
+                Check("settings tabs render without error", tabs.TabPages.Count == 5);
+                var aboutTexts = AllControlTexts(tabs.TabPages[4]).ToList();
+                Check("About page contains the requested title, developer, model and both links",
+                    aboutTexts.Contains("影子计时器  ShadowTimer")
+                    && aboutTexts.Contains("InfinityEx @ DeepSeekHarness")
+                    && aboutTexts.Contains("DeepSeek V4.1 Flash-1214")
+                    && aboutTexts.Contains("https://github.com/InfinityEx")
+                    && aboutTexts.Contains("https://gitee.com/InfinityEx"));
 
                 var layout = form.Controls.OfType<TableLayoutPanel>().First();
                 var beforeRows = layout.GetRowHeights();
@@ -587,6 +599,110 @@ namespace ShadowTimer.UiSmoke
             }
         }
 
+        private static void RunPresentationAutoSmoke()
+        {
+            var dataDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "presentation-auto-" + Guid.NewGuid().ToString("N"));
+            AppController controller = null;
+            try
+            {
+                new SettingsStore(dataDir).Save(new AppSettings().Normalize());
+                var screens = DisplayInfo.FromActualScreens();
+                var snapshot = FullscreenPresentationSnapshot.Inactive();
+                Func<FullscreenPresentationSnapshot> presentationProbe = delegate { return snapshot; };
+                Func<DisplayTopologySnapshot> topologyProbe = delegate
+                {
+                    return new DisplayTopologySnapshot { Mode = ProjectionMode.Single, ActiveTargets = screens.Count, ActiveSources = screens.Count };
+                };
+                controller = new AppController(dataDir, topologyProbe, delegate { return screens; }, presentationProbe);
+                var exitRequested = false;
+                controller.ExitRequested += delegate { exitRequested = true; };
+                controller.Start();
+                Pump(650);
+
+                var engine = (TimerEngine)Field(controller, "_engine");
+                var hotkeys = Field(controller, "_hotkeys");
+                var settings = (AppSettings)Field(controller, "_settings");
+                Check("auto presentation timing is enabled by default", settings.AutoStartInPresentationFullscreen);
+                Check("idle timer stays idle without a fullscreen presentation", engine.Phase == TimerPhase.Idle);
+
+                snapshot = FullscreenPresentationSnapshot.Active("powerpnt", "Microsoft PowerPoint", "Slide Show");
+                Pump(650);
+                Check("entering PowerPoint fullscreen starts the countdown automatically", engine.Phase == TimerPhase.Running && engine.RemainingMilliseconds > 0 && engine.RemainingMilliseconds < 300000);
+                Check("presentation status reports the active PowerPoint slideshow", ((string)InvokePrivate(controller, "GetPresentationStatusText")).Contains("Microsoft PowerPoint"));
+
+                snapshot = FullscreenPresentationSnapshot.Inactive();
+                Pump(650);
+                Check("leaving fullscreen pauses the running countdown", engine.Phase == TimerPhase.Paused);
+                var paused = engine.RemainingSeconds;
+                Pump(300);
+                Check("auto-paused timer holds its remaining time", engine.RemainingSeconds == paused);
+
+                snapshot = FullscreenPresentationSnapshot.Active("wpp", "WPS 演示", "WPS 幻灯片放映");
+                Pump(650);
+                Check("re-entering fullscreen resumes the paused countdown", engine.Phase == TimerPhase.Running);
+
+                SendHotkey(hotkeys, HotkeyAction.Reset);
+                Pump(100);
+                Check("manual reset during fullscreen stays idle", engine.Phase == TimerPhase.Idle);
+                Pump(600);
+                Check("staying in fullscreen does not auto-start again after a manual reset", engine.Phase == TimerPhase.Idle);
+
+                SendHotkey(hotkeys, HotkeyAction.TogglePause);
+                Pump(100);
+                Check("manual start during fullscreen runs", engine.Phase == TimerPhase.Running);
+                snapshot = FullscreenPresentationSnapshot.Inactive();
+                Pump(650);
+                Check("exiting fullscreen pauses a manually started running timer", engine.Phase == TimerPhase.Paused);
+
+                snapshot = FullscreenPresentationSnapshot.Active("soffice.bin", "LibreOffice Impress", "Slideshow");
+                Pump(650);
+                Check("LibreOffice fullscreen also resumes the countdown", engine.Phase == TimerPhase.Running);
+                var disabled = settings.Clone();
+                disabled.AutoStartInPresentationFullscreen = false;
+                var warnings = controller.ApplySettings(disabled);
+                Pump(100);
+                snapshot = FullscreenPresentationSnapshot.Inactive();
+                Pump(650);
+                Check("disabling presentation auto-timing leaves a running timer alone when fullscreen exits", warnings.Count == 0 && !settings.AutoStartInPresentationFullscreen && engine.Phase == TimerPhase.Running);
+                snapshot = FullscreenPresentationSnapshot.Active("powerpnt", "Microsoft PowerPoint", "Slide Show");
+                Pump(650);
+                Check("disabled auto-timing ignores fullscreen transitions", engine.Phase == TimerPhase.Running);
+
+                SendHotkey(hotkeys, HotkeyAction.Reset);
+                Pump(100);
+                var enabled = settings.Clone();
+                enabled.AutoStartInPresentationFullscreen = true;
+                controller.ApplySettings(enabled);
+                Pump(650);
+                Check("enabling auto-timing while already fullscreen does not trigger without a new transition", engine.Phase == TimerPhase.Idle);
+                snapshot = FullscreenPresentationSnapshot.Inactive();
+                Pump(650);
+                snapshot = FullscreenPresentationSnapshot.Active("powerpnt", "Microsoft PowerPoint", "Slide Show");
+                Pump(650);
+                Check("a fresh fullscreen entry triggers auto-start after re-enabling", engine.Phase == TimerPhase.Running);
+
+                snapshot = FullscreenPresentationSnapshot.Unknown();
+                Pump(650);
+                Check("unknown detection snapshots are ignored and do not pause the timer", engine.Phase == TimerPhase.Running);
+                snapshot = FullscreenPresentationSnapshot.Inactive();
+                Pump(650);
+                Check("the next reliable inactive snapshot pauses after an unknown sample", engine.Phase == TimerPhase.Paused);
+                Check("presentation status reports no fullscreen after exit", ((string)InvokePrivate(controller, "GetPresentationStatusText")).Contains("未检测到"));
+
+                ((ToolStripMenuItem)Field(controller, "_exitItem")).PerformClick();
+                Pump(120);
+                Check("presentation-auto controller exits cleanly", exitRequested);
+                controller.Dispose();
+                controller = null;
+            }
+            finally
+            {
+                try { if (controller != null) controller.Dispose(); } catch { }
+                try { Pump(100); } catch { }
+                try { if (Directory.Exists(dataDir)) Directory.Delete(dataDir, true); } catch { }
+            }
+        }
+
         private static void SendHotkey(object hotkeyManager, HotkeyAction action)
         {
             var sink = (NativeWindow)Field(hotkeyManager, "_sink");
@@ -764,6 +880,15 @@ namespace ShadowTimer.UiSmoke
                 bitmap.Save(path, ImageFormat.Png);
             }
             Console.WriteLine("      screenshot: " + path);
+        }
+
+        private static IEnumerable<string> AllControlTexts(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child.Text;
+                foreach (var nested in AllControlTexts(child)) yield return nested;
+            }
         }
 
         private static void CaptureNative(Control control, string path)
